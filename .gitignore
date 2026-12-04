@@ -1,0 +1,11 @@
+# Compiled binaries
+/darkpool
+/bin/
+
+# Environment variables and secrets
+.env
+.env.*
+
+# OS and editor files
+.DS_Store
+.vscode/
