@@ -19,8 +19,11 @@ type Symbol struct {
 	code       string
 	baseAsset  Asset
 	quoteAsset Asset
-	tickSize   uint64
-	lotSize    uint64
+	// Minimum permitted price increment, in quote-asset smallest units
+	// per one whole base asset.
+	tickSize uint64
+	// Minimum permitted order quantity increment, in base-asset smallest units.
+	lotSize uint64
 }
 
 func NewSymbol(
