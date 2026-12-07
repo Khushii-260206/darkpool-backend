@@ -98,7 +98,8 @@ func (s OrderStatus) CanTransitionTo(next OrderStatus) bool {
 			next == OrderStatusCancelled
 
 	case OrderStatusPartiallyFilled:
-		return next == OrderStatusFilled ||
+		return next == OrderStatusPartiallyFilled ||
+			next == OrderStatusFilled ||
 			next == OrderStatusCancelled
 	default:
 		return false
@@ -181,8 +182,9 @@ func (o *Order) Reject() error {
 	return o.transitionTo(OrderStatusRejected)
 }
 
-func (o *Order) ApplyFill(fill Quantity) error {
-	if o.status != OrderStatusOpen && o.status != OrderStatusPartiallyFilled {
+func (o Order) ValidateFill(fill Quantity) error {
+	if o.status != OrderStatusOpen &&
+		o.status != OrderStatusPartiallyFilled {
 		return ErrOrderNotFillable
 	}
 	if o.filledUnits < 0 || o.filledUnits >= o.quantity.Units() {
@@ -205,6 +207,18 @@ func (o *Order) ApplyFill(fill Quantity) error {
 	}
 	if !o.status.CanTransitionTo(nextStatus) {
 		return ErrOrderNotFillable
+	}
+	return nil
+}
+
+func (o *Order) ApplyFill(fill Quantity) error {
+	if err := o.ValidateFill(fill); err != nil {
+		return err
+	}
+	newFilledUnits := o.filledUnits + fill.Units()
+	nextStatus := OrderStatusPartiallyFilled
+	if newFilledUnits == o.quantity.Units() {
+		nextStatus = OrderStatusFilled
 	}
 	if err := o.transitionTo(nextStatus); err != nil {
 		return err

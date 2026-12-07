@@ -9,9 +9,11 @@ import (
 )
 
 var (
-	ErrInvalidOrderSide = errors.New("order side is invalid")
-	ErrInvalidOrderType = errors.New("order type is invalid")
-	ErrOrderNotFound    = errors.New("order not found in order book")
+	ErrInvalidOrderSide           = errors.New("order side is invalid")
+	ErrInvalidOrderType           = errors.New("order type is invalid")
+	ErrOrderNotFound              = errors.New("order not found in order book")
+	ErrOrderNotFilled             = errors.New("order is not fully filled")
+	ErrInvalidIncomingOrderStatus = errors.New("incoming order must be NEW")
 )
 
 type OrderBook struct {
@@ -129,6 +131,45 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	return nil
 }
 
+func (o *OrderBook) RemoveFilledOrder(id domain.OrderID) error {
+	order, exists := o.orders[id]
+	if !exists {
+		return ErrOrderNotFound
+	}
+	if order.Status() != domain.OrderStatusFilled {
+		return ErrOrderNotFilled
+	}
+	price, hasPrice := order.Price()
+	if !hasPrice {
+		return ErrInvalidOrderType
+	}
+	var level *PriceLevel
+	switch order.Side() {
+	case domain.OrderSideBuy:
+		level = o.bidLevels[price.Units()]
+	case domain.OrderSideSell:
+		level = o.askLevels[price.Units()]
+	default:
+		return ErrInvalidOrderSide
+	}
+	if level == nil {
+		return ErrOrderNotFound
+	}
+	removed, found := level.RemoveOrder(id)
+	if !found || removed != order {
+		return ErrOrderNotFound
+	}
+	delete(o.orders, id)
+	if level.IsEmpty() {
+		if order.Side() == domain.OrderSideBuy {
+			o.removeBidLevel(price.Units())
+		} else {
+			o.removeAskLevel(price.Units())
+		}
+	}
+	return nil
+}
+
 func (o *OrderBook) BestBid() (domain.Price, bool) {
 	if len(o.bids) == 0 {
 		return domain.Price{}, false
@@ -141,6 +182,59 @@ func (o *OrderBook) BestAsk() (domain.Price, bool) {
 		return domain.Price{}, false
 	}
 	return o.asks[0].Price(), true
+}
+
+func (o *OrderBook) ValidateIncomingOrder(order *domain.Order) error {
+	if order == nil {
+		return ErrNilOrder
+	}
+	if _, exists := o.orders[order.ID()]; exists {
+		return ErrDuplicateOrder
+	}
+	if order.Symbol() != o.symbol {
+		return ErrOrderSymbolMismatch
+	}
+	if !order.Side().IsValid() {
+		return ErrInvalidOrderSide
+	}
+	if !order.Type().IsValid() {
+		return ErrInvalidOrderType
+	}
+	if order.Status() != domain.OrderStatusNew {
+		return ErrInvalidIncomingOrderStatus
+	}
+	quantity, err := domain.NewQuantity(
+		order.Quantity().Symbol(),
+		order.Quantity().Units(),
+	)
+	if err != nil {
+		return err
+	}
+	if quantity.Symbol() != o.symbol {
+		return ErrOrderSymbolMismatch
+	}
+	switch order.Type() {
+	case domain.OrderTypeLimit:
+		price, exists := order.Price()
+		if !exists {
+			return ErrInvalidOrderType
+		}
+		validPrice, err := domain.NewPrice(
+			price.Symbol(),
+			price.Units(),
+		)
+		if err != nil {
+			return err
+		}
+		if validPrice.Symbol() != o.symbol {
+			return ErrOrderSymbolMismatch
+		}
+	case domain.OrderTypeMarket:
+		if _, exists := order.Price(); exists {
+			return ErrInvalidOrderType
+		}
+	}
+	return nil
 }
 
 func (o *OrderBook) AddOrder(order *domain.Order) error {
@@ -261,4 +355,23 @@ func (o *OrderBook) addAsk(
 	o.askLevels[priceUnits] = level
 	o.orders[order.ID()] = order
 	return nil
+}
+
+func (b *OrderBook) BestOpposingOrder(
+	side domain.OrderSide,
+) (*domain.Order, bool) {
+	switch side {
+	case domain.OrderSideBuy:
+		if len(b.asks) == 0 {
+			return nil, false
+		}
+		return b.asks[0].FirstOrder()
+	case domain.OrderSideSell:
+		if len(b.bids) == 0 {
+			return nil, false
+		}
+		return b.bids[0].FirstOrder()
+	default:
+		return nil, false
+	}
 }

@@ -857,3 +857,99 @@ func TestOrderBookCancelPartiallyFilledOrder(t *testing.T) {
 		t.Error("cancelled order still exists in global index")
 	}
 }
+
+func TestOrderBookBestOpposingOrder(t *testing.T) {
+	symbol := newOrderBookTestSymbol(t)
+	book, err := NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstAsk := newOrderBookTestOrder(
+		t, symbol, 61_000_000_000, domain.OrderSideSell,
+	)
+	secondAsk := newOrderBookTestOrder(
+		t, symbol, 60_000_000_000, domain.OrderSideSell,
+	)
+	oldestAtBestPrice := newOrderBookTestOrder(
+		t, symbol, 60_000_000_000, domain.OrderSideSell,
+	)
+	for _, order := range []*domain.Order{
+		firstAsk, secondAsk, oldestAtBestPrice,
+	} {
+		if err := book.AddOrder(order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	best, ok := book.BestOpposingOrder(domain.OrderSideBuy)
+	if !ok {
+		t.Fatal("BestOpposingOrder() did not find an ask")
+	}
+	if best != secondAsk {
+		t.Error("expected the oldest order at the best ask price")
+	}
+}
+
+func TestOrderBookRemoveFilledBuyOrder(t *testing.T) {
+	symbol := newOrderBookTestSymbol(t)
+	book, err := NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	order := newOrderBookTestOrder(
+		t, symbol, 60_000_000_000, domain.OrderSideBuy,
+	)
+
+	remaining, err := domain.NewQuantity(
+		symbol, order.RemainingQuantity(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := order.ApplyFill(remaining); err != nil {
+		t.Fatal(err)
+	}
+
+	if order.Status() != domain.OrderStatusFilled {
+		t.Fatalf("status = %v, want FILLED", order.Status())
+	}
+
+	if err := book.AddOrder(order); err == nil {
+		t.Fatal("AddOrder() should reject a filled order")
+	}
+
+	// Add the order before filling it, as a real resting order would be.
+	restingOrder := newOrderBookTestOrder(
+		t, symbol, 61_000_000_000, domain.OrderSideBuy,
+	)
+	if err := book.AddOrder(restingOrder); err != nil {
+		t.Fatal(err)
+	}
+
+	fill, err := domain.NewQuantity(
+		symbol, restingOrder.RemainingQuantity(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := restingOrder.ApplyFill(fill); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.RemoveFilledOrder(restingOrder.ID()); err != nil {
+		t.Fatalf("RemoveFilledOrder() error = %v", err)
+	}
+	if restingOrder.Status() != domain.OrderStatusFilled {
+		t.Errorf("status = %v, want FILLED", restingOrder.Status())
+	}
+	if _, exists := book.GetOrderSnapshot(restingOrder.ID()); exists {
+		t.Error("filled order still exists in order index")
+	}
+
+	if len(book.bids) != 0 {
+		t.Errorf("bid levels = %d, want 0", len(book.bids))
+	}
+	if len(book.bidLevels) != 0 {
+		t.Errorf("bid price map size = %d, want 0", len(book.bidLevels))
+	}
+}
