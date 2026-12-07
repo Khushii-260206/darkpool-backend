@@ -107,3 +107,17 @@ func (p *PriceLevel) RemoveFirstOrder() (*domain.Order, bool) {
 	p.orders.Remove(element)
 	return order, true
 }
+
+func (p *PriceLevel) RemoveOrder(id domain.OrderID) (*domain.Order, bool) {
+	for element := p.orders.Front(); element != nil; element = element.Next() {
+		order, ok := element.Value.(*domain.Order)
+		if !ok {
+			continue
+		}
+		if order.ID() == id {
+			p.orders.Remove(element)
+			return order, true
+		}
+	}
+	return nil, false
+}

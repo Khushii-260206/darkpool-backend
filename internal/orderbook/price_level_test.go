@@ -515,3 +515,51 @@ func TestPriceLevelAddOrderRejectsCancelledOrder(t *testing.T) {
 		t.Errorf("OrderCount() = %d, want 0", got)
 	}
 }
+
+func TestPriceLevelRemoveOrder(t *testing.T) {
+	symbol, price, level := newPriceLevelTestData(t)
+	first := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
+	second := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
+	third := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
+	for _, order := range []*domain.Order{first, second, third} {
+		if err := level.AddOrder(order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removed, ok := level.RemoveOrder(second.ID())
+	if !ok {
+		t.Fatal("RemoveOrder() failed to remove the second order")
+	}
+	if removed != second {
+		t.Error("RemoveOrder() returned the wrong order")
+	}
+	if level.OrderCount() != 2 {
+		t.Errorf("OrderCount() = %d, want 2", level.OrderCount())
+	}
+	next, ok := level.FirstOrder()
+	if !ok || next != first {
+		t.Error("first order should remain at the front")
+	}
+	removed, ok = level.RemoveOrder(third.ID())
+	if !ok || removed != third {
+		t.Error("RemoveOrder() failed to remove the third order")
+	}
+	next, ok = level.FirstOrder()
+	if !ok || next != first {
+		t.Error("first order should still be at the front")
+	}
+}
+
+func TestPriceLevelRemoveOrderNotFound(t *testing.T) {
+	_, _, level := newPriceLevelTestData(t)
+	removed, ok := level.RemoveOrder(domain.OrderID{})
+	if ok {
+		t.Error("RemoveOrder() should return false for a nonexistent order")
+	}
+	if removed != nil {
+		t.Error("RemoveOrder() should return nil for a nonexistent order")
+	}
+	if !level.IsEmpty() {
+		t.Error("price level should remain empty")
+	}
+}
