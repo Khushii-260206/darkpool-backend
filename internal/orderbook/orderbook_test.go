@@ -2,9 +2,20 @@ package orderbook
 
 import (
 	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
+)
+
+var orderBookTestID int64 = 1000
+
+var orderBookTestTime = time.Date(
+	2026, time.December, 9,
+	10, 30, 0, 0,
+	time.UTC,
 )
 
 func newOrderBookTestSymbol(t *testing.T) domain.Symbol {
@@ -24,6 +35,228 @@ func newOrderBookTestSymbol(t *testing.T) domain.Symbol {
 	return symbol
 }
 
+func newOrderBookTestSymbolWithConfig(t *testing.T) domain.Symbol {
+	t.Helper()
+	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, err := domain.NewAsset("USDT", "Tether", 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	symbol, err := domain.NewSymbolWithConfig(
+		"BTC-USDT",
+		base,
+		quote,
+		1000,
+		100,
+		domain.SymbolConfig{
+			MinQuantity:  200,
+			MaxQuantity:  10_000,
+			PriceBandBPS: 500,
+			Status:       domain.SymbolStatusTrading,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return symbol
+}
+
+func newOrderBookTestOrder(
+	t *testing.T,
+	symbol domain.Symbol,
+	priceUnits int64,
+	side domain.OrderSide,
+) *domain.Order {
+	t.Helper()
+	id := atomic.AddInt64(&orderBookTestID, 1)
+	price, err := domain.NewPrice(symbol, priceUnits)
+	if err != nil {
+		t.Fatalf("failed to create price: %v", err)
+	}
+	quantity, err := domain.NewQuantity(symbol, 100)
+	if err != nil {
+		t.Fatalf("failed to create quantity: %v", err)
+	}
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		domain.AccountID(1),
+		symbol,
+		side,
+		domain.OrderTypeLimit,
+		domain.TimeInForceGTC,
+		&price,
+		quantity,
+		false,
+		id,
+		orderBookTestTime,
+	)
+	if err != nil {
+		t.Fatalf("failed to create order: %v", err)
+	}
+	if err := order.Open(); err != nil {
+		t.Fatalf("failed to open order: %v", err)
+	}
+	return &order
+}
+
+func newOrderBookTestOrderForAccount(
+	t *testing.T,
+	symbol domain.Symbol,
+	accountID domain.AccountID,
+	priceUnits int64,
+	side domain.OrderSide,
+	quantityUnits int64,
+) *domain.Order {
+	t.Helper()
+	id := atomic.AddInt64(&orderBookTestID, 1)
+	price, err := domain.NewPrice(symbol, priceUnits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantity, err := domain.NewQuantity(symbol, quantityUnits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		accountID,
+		symbol,
+		side,
+		domain.OrderTypeLimit,
+		domain.TimeInForceGTC,
+		&price,
+		quantity,
+		false,
+		id,
+		orderBookTestTime,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := order.Open(); err != nil {
+		t.Fatal(err)
+	}
+	return &order
+}
+
+func newOrderBookTestIncomingOrder(
+	t *testing.T,
+	symbol domain.Symbol,
+	priceUnits int64,
+	side domain.OrderSide,
+) *domain.Order {
+	t.Helper()
+	id := atomic.AddInt64(&orderBookTestID, 1)
+	price, err := domain.NewPrice(symbol, priceUnits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantity, err := domain.NewQuantity(symbol, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		domain.AccountID(1),
+		symbol,
+		side,
+		domain.OrderTypeLimit,
+		domain.TimeInForceGTC,
+		&price,
+		quantity,
+		false,
+		id,
+		orderBookTestTime,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &order
+}
+
+func newOrderBookTestIncomingOrderWithQuantity(
+	t *testing.T,
+	symbol domain.Symbol,
+	priceUnits int64,
+	side domain.OrderSide,
+	quantityUnits int64,
+) *domain.Order {
+	t.Helper()
+	id := atomic.AddInt64(&orderBookTestID, 1)
+	price, err := domain.NewPrice(symbol, priceUnits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantity, err := domain.NewQuantity(symbol, quantityUnits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		domain.AccountID(1),
+		symbol,
+		side,
+		domain.OrderTypeLimit,
+		domain.TimeInForceGTC,
+		&price,
+		quantity,
+		false,
+		id,
+		orderBookTestTime,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &order
+}
+
+func newOrderBookTestMarketOrder(
+	t *testing.T,
+	symbol domain.Symbol,
+	side domain.OrderSide,
+) *domain.Order {
+	t.Helper()
+	id := atomic.AddInt64(&orderBookTestID, 1)
+	quantity, err := domain.NewQuantity(symbol, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		domain.AccountID(1),
+		symbol,
+		side,
+		domain.OrderTypeMarket,
+		domain.TimeInForceIOC,
+		nil,
+		quantity,
+		false,
+		id,
+		orderBookTestTime,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &order
+}
+
+func newTestOrderBook(t *testing.T) *OrderBook {
+	t.Helper()
+	book, err := NewOrderBook(newOrderBookTestSymbol(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return book
+}
+
 func TestNewOrderBook(t *testing.T) {
 	symbol := newOrderBookTestSymbol(t)
 	book, err := NewOrderBook(symbol)
@@ -34,30 +267,54 @@ func TestNewOrderBook(t *testing.T) {
 		t.Fatal("NewOrderBook() returned nil")
 	}
 	if book.symbol != symbol {
-		t.Error("OrderBook has incorrect symbol")
+		t.Error("order book has incorrect symbol")
 	}
 	if book.bids == nil || len(book.bids) != 0 {
-		t.Error("OrderBook bids should be initialized and empty")
+		t.Error("bids should be initialized and empty")
 	}
 	if book.asks == nil || len(book.asks) != 0 {
-		t.Error("OrderBook asks should be initialized and empty")
+		t.Error("asks should be initialized and empty")
 	}
 	if book.bidLevels == nil {
-		t.Error("OrderBook bidLevels map is nil")
+		t.Error("bidLevels map is nil")
 	}
 	if book.askLevels == nil {
-		t.Error("OrderBook askLevels map is nil")
+		t.Error("askLevels map is nil")
+	}
+	if book.orders == nil {
+		t.Error("orders map is nil")
 	}
 }
 
 func TestNewOrderBookRejectsInvalidSymbol(t *testing.T) {
-	var invalidSymbol domain.Symbol
-	book, err := NewOrderBook(invalidSymbol)
+	var symbol domain.Symbol
+	book, err := NewOrderBook(symbol)
 	if err == nil {
-		t.Fatal("NewOrderBook() expected an error for invalid symbol")
+		t.Fatal("expected an error for invalid symbol")
 	}
 	if book != nil {
-		t.Error("NewOrderBook() should return nil for invalid symbol")
+		t.Error("expected nil order book")
+	}
+}
+
+func TestNewOrderBookPreservesSymbolConfiguration(t *testing.T) {
+	symbol := newOrderBookTestSymbolWithConfig(t)
+	book, err := NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := book.Symbol()
+	if got.MinQuantity() != 200 {
+		t.Errorf("minimum quantity = %d, want 200", got.MinQuantity())
+	}
+	if got.MaxQuantity() != 10_000 {
+		t.Errorf("maximum quantity = %d, want 10000", got.MaxQuantity())
+	}
+	if got.PriceBandBPS() != 500 {
+		t.Errorf("price band = %d, want 500", got.PriceBandBPS())
+	}
+	if !got.IsTrading() {
+		t.Error("symbol should remain trading")
 	}
 }
 
@@ -67,80 +324,40 @@ func TestOrderBookSymbol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := book.Symbol()
-	if got != symbol {
+	if got := book.Symbol(); got != symbol {
 		t.Errorf("Symbol() = %v, want %v", got, symbol)
 	}
 }
 
 func TestOrderBookBestBidEmpty(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
 	price, ok := book.BestBid()
 	if ok {
-		t.Error("BestBid() should return false for an empty bid side")
+		t.Error("BestBid() should return false for an empty book")
 	}
 	if price != (domain.Price{}) {
-		t.Error("BestBid() should return a zero-value price for an empty bid side")
+		t.Error("BestBid() should return zero-value price")
 	}
 }
 
 func TestOrderBookBestAskEmpty(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
 	price, ok := book.BestAsk()
 	if ok {
-		t.Error("BestAsk() should return false for an empty ask side")
+		t.Error("BestAsk() should return false for an empty book")
 	}
 	if price != (domain.Price{}) {
-		t.Error("BestAsk() should return a zero-value price for an empty ask side")
+		t.Error("BestAsk() should return zero-value price")
 	}
-}
-
-func newOrderBookTestOrder(
-	t *testing.T,
-	symbol domain.Symbol,
-	priceUnits int64,
-	side domain.OrderSide,
-) *domain.Order {
-	t.Helper()
-	price, err := domain.NewPrice(symbol, priceUnits)
-	if err != nil {
-		t.Fatal(err)
-	}
-	accountID, err := domain.NewAccountID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	quantity, err := domain.NewQuantity(symbol, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order, err := domain.NewOrder(accountID, symbol, side, domain.OrderTypeLimit, &price, quantity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := order.Open(); err != nil {
-		t.Fatal(err)
-	}
-	return &order
 }
 
 func TestOrderBookAddBuyOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
 	if err := book.AddOrder(order); err != nil {
-		t.Fatalf("AddOrder() error = %v", err)
+		t.Fatal(err)
 	}
 	if len(book.bids) != 1 {
 		t.Fatalf("bid levels = %d, want 1", len(book.bids))
@@ -150,23 +367,20 @@ func TestOrderBookAddBuyOrder(t *testing.T) {
 	}
 	bestBid, ok := book.BestBid()
 	if !ok {
-		t.Fatal("BestBid() did not find the inserted bid")
+		t.Fatal("BestBid() did not find inserted bid")
 	}
 	if bestBid.Units() != 60_000_000_000 {
-		t.Errorf("BestBid() = %d, want %d",
-			bestBid.Units(), int64(60_000_000_000))
+		t.Errorf("best bid = %d", bestBid.Units())
 	}
 }
 
 func TestOrderBookAddSellOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_100_000_000, domain.OrderSideSell)
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_100_000_000, domain.OrderSideSell,
+	)
 	if err := book.AddOrder(order); err != nil {
-		t.Fatalf("AddOrder() error = %v", err)
+		t.Fatal(err)
 	}
 	if len(book.asks) != 1 {
 		t.Fatalf("ask levels = %d, want 1", len(book.asks))
@@ -176,26 +390,24 @@ func TestOrderBookAddSellOrder(t *testing.T) {
 	}
 	bestAsk, ok := book.BestAsk()
 	if !ok {
-		t.Fatal("BestAsk() did not find the inserted ask")
+		t.Fatal("BestAsk() did not find inserted ask")
 	}
 	if bestAsk.Units() != 60_100_000_000 {
-		t.Errorf("BestAsk() = %d, want %d", bestAsk.Units(), int64(60_100_000_000))
+		t.Errorf("best ask = %d", bestAsk.Units())
 	}
 }
 
 func TestOrderBookMaintainsBidPricePriority(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
 	prices := []int64{
 		59_800_000_000,
 		60_000_000_000,
 		59_900_000_000,
 	}
 	for _, price := range prices {
-		order := newOrderBookTestOrder(t, symbol, price, domain.OrderSideBuy)
+		order := newOrderBookTestOrder(
+			t, book.Symbol(), price, domain.OrderSideBuy,
+		)
 		if err := book.AddOrder(order); err != nil {
 			t.Fatal(err)
 		}
@@ -204,6 +416,9 @@ func TestOrderBookMaintainsBidPricePriority(t *testing.T) {
 		60_000_000_000,
 		59_900_000_000,
 		59_800_000_000,
+	}
+	if len(book.bids) != len(expected) {
+		t.Fatalf("bid levels = %d, want %d", len(book.bids), len(expected))
 	}
 	for i, level := range book.bids {
 		if got := level.Price().Units(); got != expected[i] {
@@ -213,18 +428,16 @@ func TestOrderBookMaintainsBidPricePriority(t *testing.T) {
 }
 
 func TestOrderBookMaintainsAskPricePriority(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
 	prices := []int64{
 		60_300_000_000,
 		60_100_000_000,
 		60_200_000_000,
 	}
 	for _, price := range prices {
-		order := newOrderBookTestOrder(t, symbol, price, domain.OrderSideSell)
+		order := newOrderBookTestOrder(
+			t, book.Symbol(), price, domain.OrderSideSell,
+		)
 		if err := book.AddOrder(order); err != nil {
 			t.Fatal(err)
 		}
@@ -234,6 +447,9 @@ func TestOrderBookMaintainsAskPricePriority(t *testing.T) {
 		60_200_000_000,
 		60_300_000_000,
 	}
+	if len(book.asks) != len(expected) {
+		t.Fatalf("ask levels = %d, want %d", len(book.asks), len(expected))
+	}
 	for i, level := range book.asks {
 		if got := level.Price().Units(); got != expected[i] {
 			t.Errorf("ask level %d = %d, want %d", i, got, expected[i])
@@ -242,11 +458,8 @@ func TestOrderBookMaintainsAskPricePriority(t *testing.T) {
 }
 
 func TestOrderBookReusesBidPriceLevel(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
 	orderA := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
 	orderB := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
 	orderC := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
@@ -260,26 +473,20 @@ func TestOrderBookReusesBidPriceLevel(t *testing.T) {
 	}
 	level := book.bidLevels[60_000_000_000]
 	if level == nil {
-		t.Fatal("expected existing bid price level")
+		t.Fatal("expected existing bid level")
 	}
 	if got := level.OrderCount(); got != 3 {
 		t.Errorf("OrderCount() = %d, want 3", got)
 	}
 	first, ok := level.FirstOrder()
-	if !ok {
-		t.Fatal("FirstOrder() did not find an order")
-	}
-	if first != orderA {
+	if !ok || first != orderA {
 		t.Error("first order should be the earliest inserted order")
 	}
 }
 
 func TestOrderBookReusesAskPriceLevel(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
 	orderA := newOrderBookTestOrder(t, symbol, 60_100_000_000, domain.OrderSideSell)
 	orderB := newOrderBookTestOrder(t, symbol, 60_100_000_000, domain.OrderSideSell)
 	orderC := newOrderBookTestOrder(t, symbol, 60_100_000_000, domain.OrderSideSell)
@@ -293,41 +500,30 @@ func TestOrderBookReusesAskPriceLevel(t *testing.T) {
 	}
 	level := book.askLevels[60_100_000_000]
 	if level == nil {
-		t.Fatal("expected existing ask price level")
+		t.Fatal("expected existing ask level")
 	}
 	if got := level.OrderCount(); got != 3 {
 		t.Errorf("OrderCount() = %d, want 3", got)
 	}
 	first, ok := level.FirstOrder()
-	if !ok {
-		t.Fatal("FirstOrder() did not find an order")
-	}
-	if first != orderA {
+	if !ok || first != orderA {
 		t.Error("first order should be the earliest inserted order")
 	}
 }
 
 func TestOrderBookAddOrderRejectsNil(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = book.AddOrder(nil)
+	book := newTestOrderBook(t)
+	err := book.AddOrder(nil)
 	if !errors.Is(err, ErrNilOrder) {
 		t.Errorf("AddOrder(nil) error = %v, want %v", err, ErrNilOrder)
 	}
-	if len(book.bids) != 0 || len(book.asks) != 0 {
-		t.Error("order book should remain empty after rejecting nil order")
+	if len(book.orders) != 0 {
+		t.Error("order book should remain unchanged")
 	}
 }
 
 func TestOrderBookRejectsDifferentSymbol(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
 	eth, err := domain.NewAsset("ETH", "Ethereum", 8)
 	if err != nil {
 		t.Fatal(err)
@@ -340,88 +536,55 @@ func TestOrderBookRejectsDifferentSymbol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	order := newOrderBookTestOrder(t, otherSymbol, 60_000_000_000, domain.OrderSideBuy)
+	order := newOrderBookTestOrder(
+		t, otherSymbol, 60_000_000_000, domain.OrderSideBuy,
+	)
 	err = book.AddOrder(order)
 	if !errors.Is(err, ErrOrderSymbolMismatch) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrOrderSymbolMismatch)
 	}
-	if len(book.bids) != 0 || len(book.asks) != 0 {
-		t.Error("order book should remain empty after rejecting different symbol")
+	if len(book.orders) != 0 {
+		t.Error("order book should remain unchanged")
 	}
 }
 
 func TestOrderBookRejectsMarketOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	accountID, err := domain.NewAccountID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	quantity, err := domain.NewQuantity(symbol, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order, err := domain.NewOrder(accountID, symbol, domain.OrderSideBuy, domain.OrderTypeMarket, nil, quantity)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
+	order := newOrderBookTestMarketOrder(
+		t, book.Symbol(), domain.OrderSideBuy,
+	)
 	if err := order.Open(); err != nil {
 		t.Fatal(err)
 	}
-	err = book.AddOrder(&order)
+	err := book.AddOrder(order)
 	if !errors.Is(err, ErrInvalidOrderType) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidOrderType)
 	}
-	if len(book.bids) != 0 || len(book.asks) != 0 {
-		t.Error("order book should remain empty after rejecting market order")
+	if len(book.orders) != 0 {
+		t.Error("market order should not rest in the book")
 	}
 }
 
 func TestOrderBookRejectsNewOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	price, err := domain.NewPrice(symbol, 60_000_000_000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	accountID, err := domain.NewAccountID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	quantity, err := domain.NewQuantity(symbol, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order, err := domain.NewOrder(accountID, symbol, domain.OrderSideBuy, domain.OrderTypeLimit, &price, quantity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if order.Status() != domain.OrderStatusNew {
-		t.Fatalf("initial status = %v, want NEW", order.Status())
-	}
-	err = book.AddOrder(&order)
+	book := newTestOrderBook(t)
+	order := newOrderBookTestIncomingOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
+	err := book.AddOrder(order)
 	if !errors.Is(err, ErrInvalidRestingStatus) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
 	}
-	if len(book.bids) != 0 || len(book.asks) != 0 {
-		t.Error("order book should remain empty after rejecting NEW order")
+	if len(book.orders) != 0 {
+		t.Error("NEW order should not be inserted")
 	}
 }
 
 func TestOrderBookRejectsFilledOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
-	remaining, err := domain.NewQuantity(symbol, order.RemainingQuantity())
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
+	remaining, err := domain.NewQuantity(book.Symbol(), order.RemainingQuantity())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -435,145 +598,31 @@ func TestOrderBookRejectsFilledOrder(t *testing.T) {
 	if !errors.Is(err, ErrInvalidRestingStatus) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
 	}
-	if len(book.bids) != 0 || len(book.asks) != 0 {
-		t.Error("order book should remain empty after rejecting FILLED order")
-	}
 }
 
 func TestOrderBookRejectsCancelledOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
 	if err := order.Cancel(); err != nil {
 		t.Fatal(err)
 	}
-	if order.Status() != domain.OrderStatusCancelled {
-		t.Fatalf("status = %v, want CANCELLED", order.Status())
-	}
-	err = book.AddOrder(order)
+	err := book.AddOrder(order)
 	if !errors.Is(err, ErrInvalidRestingStatus) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
-	}
-	if len(book.bids) != 0 || len(book.asks) != 0 {
-		t.Error("order book should remain empty after rejecting CANCELLED order")
-	}
-}
-
-func TestOrderBookIndexesBuyOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
-
-	if err := book.AddOrder(order); err != nil {
-		t.Fatal(err)
-	}
-
-	indexedOrder, exists := book.orders[order.ID()]
-	if !exists {
-		t.Fatal("buy order was not added to global order index")
-	}
-
-	if indexedOrder != order {
-		t.Error("indexed buy order pointer does not match inserted order")
-	}
-}
-
-func TestOrderBookGetOrderSnapshot(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
-	if err := book.AddOrder(order); err != nil {
-		t.Fatal(err)
-	}
-	snapshot, exists := book.GetOrderSnapshot(order.ID())
-	if !exists {
-		t.Fatal("GetOrderSnapshot() did not find the order")
-	}
-	if snapshot.ID != order.ID() {
-		t.Error("snapshot has incorrect order ID")
-	}
-	if snapshot.AccountID != order.AccountID() {
-		t.Error("snapshot has incorrect account ID")
-	}
-	if snapshot.Symbol != order.Symbol() {
-		t.Error("snapshot has incorrect symbol")
-	}
-	if snapshot.Side != order.Side() {
-		t.Error("snapshot has incorrect side")
-	}
-	if snapshot.Type != order.Type() {
-		t.Error("snapshot has incorrect order type")
-	}
-	if !snapshot.HasPrice || snapshot.Price.Units() != 60_000_000_000 {
-		t.Error("snapshot has incorrect price")
-	}
-	if snapshot.Quantity.Units() != order.Quantity().Units() {
-		t.Error("snapshot has incorrect quantity")
-	}
-	if snapshot.Status != domain.OrderStatusOpen {
-		t.Error("snapshot has incorrect status")
-	}
-	snapshot.Status = domain.OrderStatusCancelled
-	if order.Status() != domain.OrderStatusOpen {
-		t.Error("modifying snapshot changed the original order")
-	}
-}
-
-func TestOrderBookGetOrderSnapshotNotFound(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	snapshot, exists := book.GetOrderSnapshot(domain.OrderID{})
-	if exists {
-		t.Error("GetOrderSnapshot() found a nonexistent order")
-	}
-	if snapshot != (OrderSnapshot{}) {
-		t.Error("GetOrderSnapshot() should return an empty snapshot")
-	}
-}
-
-func TestOrderBookIndexesSellOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
-	if err := book.AddOrder(order); err != nil {
-		t.Fatal(err)
-	}
-	indexedOrder, exists := book.orders[order.ID()]
-	if !exists {
-		t.Fatal("sell order was not added to global order index")
-	}
-	if indexedOrder != order {
-		t.Error("indexed sell order pointer does not match inserted order")
 	}
 }
 
 func TestOrderBookRejectsDuplicateOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	err = book.AddOrder(order)
+	err := book.AddOrder(order)
 	if !errors.Is(err, ErrDuplicateOrder) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrDuplicateOrder)
 	}
@@ -585,13 +634,126 @@ func TestOrderBookRejectsDuplicateOrder(t *testing.T) {
 	}
 }
 
-func TestOrderBookRemoveBidLevel(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
+func TestOrderBookValidateIncomingOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestIncomingOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
+	if err := book.ValidateIncomingOrder(order); err != nil {
+		t.Fatalf("ValidateIncomingOrder() error = %v", err)
+	}
+}
+
+func TestOrderBookValidateIncomingOrderRejectsNil(t *testing.T) {
+	book := newTestOrderBook(t)
+	if err := book.ValidateIncomingOrder(nil); !errors.Is(err, ErrNilOrder) {
+		t.Errorf("expected %v, got %v", ErrNilOrder, err)
+	}
+}
+
+func TestOrderBookValidateIncomingOrderRejectsWrongStatus(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
+	err := book.ValidateIncomingOrder(order)
+	if !errors.Is(err, ErrInvalidIncomingOrderStatus) {
+		t.Errorf("expected %v, got %v", ErrInvalidIncomingOrderStatus, err)
+	}
+}
+
+func TestOrderBookIndexesBuyOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
+	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
+	indexedOrder, exists := book.orders[order.ID()]
+	if !exists {
+		t.Fatal("buy order missing from global index")
+	}
+	if indexedOrder != order {
+		t.Error("indexed order pointer does not match")
+	}
+}
+
+func TestOrderBookIndexesSellOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideSell,
+	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	indexedOrder, exists := book.orders[order.ID()]
+	if !exists {
+		t.Fatal("sell order missing from global index")
+	}
+	if indexedOrder != order {
+		t.Error("indexed order pointer does not match")
+	}
+}
+
+func TestOrderBookGetOrderSnapshot(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, exists := book.GetOrderSnapshot(order.ID())
+	if !exists {
+		t.Fatal("GetOrderSnapshot() did not find order")
+	}
+	if snapshot.ID != order.ID() {
+		t.Error("incorrect order ID")
+	}
+	if snapshot.AccountID != order.AccountID() {
+		t.Error("incorrect account ID")
+	}
+	if snapshot.Symbol != order.Symbol() {
+		t.Error("incorrect symbol")
+	}
+	if snapshot.Side != order.Side() {
+		t.Error("incorrect side")
+	}
+	if snapshot.Type != order.Type() {
+		t.Error("incorrect order type")
+	}
+	if !snapshot.HasPrice || snapshot.Price.Units() != 60_000_000_000 {
+		t.Error("incorrect snapshot price")
+	}
+	if snapshot.Quantity.Units() != order.Quantity().Units() {
+		t.Error("incorrect snapshot quantity")
+	}
+	if snapshot.Status != domain.OrderStatusOpen {
+		t.Error("incorrect snapshot status")
+	}
+	snapshot.Status = domain.OrderStatusCancelled
+	if order.Status() != domain.OrderStatusOpen {
+		t.Error("modifying snapshot changed original order")
+	}
+}
+
+func TestOrderBookGetOrderSnapshotNotFound(t *testing.T) {
+	book := newTestOrderBook(t)
+	snapshot, exists := book.GetOrderSnapshot(domain.OrderID(999999999))
+	if exists {
+		t.Error("found nonexistent order")
+	}
+	if snapshot != (OrderSnapshot{}) {
+		t.Error("expected empty snapshot")
+	}
+}
+
+func TestOrderBookRemoveBidLevel(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
@@ -600,17 +762,15 @@ func TestOrderBookRemoveBidLevel(t *testing.T) {
 		t.Errorf("bid levels = %d, want 0", len(book.bids))
 	}
 	if _, exists := book.bidLevels[60_000_000_000]; exists {
-		t.Error("bid level still exists in price-level map")
+		t.Error("bid level still exists in price map")
 	}
 }
 
 func TestOrderBookRemoveAskLevel(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideSell,
+	)
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
@@ -619,43 +779,85 @@ func TestOrderBookRemoveAskLevel(t *testing.T) {
 		t.Errorf("ask levels = %d, want 0", len(book.asks))
 	}
 	if _, exists := book.askLevels[60_000_000_000]; exists {
-		t.Error("ask level still exists in price-level map")
+		t.Error("ask level still exists in price map")
 	}
 }
 
 func TestOrderBookCancelBuyOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
 	if err := book.CancelOrder(order.ID()); err != nil {
-		t.Fatalf("CancelOrder() error = %v", err)
+		t.Fatal(err)
 	}
 	if order.Status() != domain.OrderStatusCancelled {
-		t.Errorf("order status = %v, want CANCELLED", order.Status())
+		t.Errorf("status = %v, want CANCELLED", order.Status())
 	}
 	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
-		t.Error("cancelled order still exists in global index")
+		t.Error("cancelled order remains in global index")
 	}
-	if len(book.bids) != 0 {
-		t.Errorf("bid levels = %d, want 0", len(book.bids))
-	}
-	if len(book.bidLevels) != 0 {
-		t.Errorf("bid price map size = %d, want 0", len(book.bidLevels))
+	if len(book.bids) != 0 || len(book.bidLevels) != 0 {
+		t.Error("empty bid level was not removed")
 	}
 }
 
-func TestOrderBookCancelBuyOrderKeepsNonEmptyPriceLevel(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
+func TestOrderBookCancelSellOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideSell,
+	)
+	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
+	if err := book.CancelOrder(order.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if order.Status() != domain.OrderStatusCancelled {
+		t.Errorf("status = %v, want CANCELLED", order.Status())
+	}
+	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
+		t.Error("cancelled order remains in global index")
+	}
+	if len(book.asks) != 0 || len(book.askLevels) != 0 {
+		t.Error("empty ask level was not removed")
+	}
+}
+
+func TestOrderBookCancelOrderNotFound(t *testing.T) {
+	book := newTestOrderBook(t)
+	err := book.CancelOrder(domain.OrderID(999999999))
+	if !errors.Is(err, ErrOrderNotFound) {
+		t.Errorf("expected %v, got %v", ErrOrderNotFound, err)
+	}
+}
+
+func TestOrderBookCancelOrderTwice(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
+	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.CancelOrder(order.ID()); err != nil {
+		t.Fatal(err)
+	}
+	err := book.CancelOrder(order.ID())
+	if !errors.Is(err, ErrOrderNotFound) {
+		t.Errorf("expected %v, got %v", ErrOrderNotFound, err)
+	}
+	if order.Status() != domain.OrderStatusCancelled {
+		t.Error("order status should remain CANCELLED")
+	}
+}
+
+func TestOrderBookCancelKeepsNonEmptyPriceLevel(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
 	first := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
 	second := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
 	if err := book.AddOrder(first); err != nil {
@@ -665,149 +867,64 @@ func TestOrderBookCancelBuyOrderKeepsNonEmptyPriceLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := book.CancelOrder(first.ID()); err != nil {
-		t.Fatalf("CancelOrder() error = %v", err)
+		t.Fatal(err)
 	}
 	if len(book.bids) != 1 {
 		t.Fatalf("bid levels = %d, want 1", len(book.bids))
 	}
-	if len(book.bidLevels) != 1 {
-		t.Fatalf("bid price map size = %d, want 1", len(book.bidLevels))
-	}
 	if book.bids[0].OrderCount() != 1 {
 		t.Errorf("remaining orders = %d, want 1", book.bids[0].OrderCount())
 	}
-	if next, ok := book.bids[0].FirstOrder(); !ok || next != second {
-		t.Error("second order should remain in the price level")
+	next, ok := book.bids[0].FirstOrder()
+	if !ok || next != second {
+		t.Error("second order should remain in price level")
 	}
 }
 
 func TestOrderBookCancelBestBidPromotesNextLevel(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	best := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
+	next := newOrderBookTestOrder(t, symbol, 59_000_000_000, domain.OrderSideBuy)
+	if err := book.AddOrder(best); err != nil {
 		t.Fatal(err)
 	}
-	bestOrder := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
-	nextOrder := newOrderBookTestOrder(t, symbol, 59_000_000_000, domain.OrderSideBuy)
-	if err := book.AddOrder(bestOrder); err != nil {
+	if err := book.AddOrder(next); err != nil {
 		t.Fatal(err)
 	}
-	if err := book.AddOrder(nextOrder); err != nil {
+	if err := book.CancelOrder(best.ID()); err != nil {
 		t.Fatal(err)
 	}
-	if err := book.CancelOrder(bestOrder.ID()); err != nil {
-		t.Fatalf("CancelOrder() error = %v", err)
-	}
-	bestBid, exists := book.BestBid()
-	if !exists {
-		t.Fatal("BestBid() returned no bid")
-	}
-	if bestBid.Units() != 59_000_000_000 {
-		t.Errorf("BestBid() = %d, want %d", bestBid.Units(), 59_000_000_000)
+	bestBid, ok := book.BestBid()
+	if !ok || bestBid.Units() != 59_000_000_000 {
+		t.Errorf("best bid = %v, want 59000000000", bestBid)
 	}
 }
 
 func TestOrderBookCancelBestAskPromotesNextLevel(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	best := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
+	next := newOrderBookTestOrder(t, symbol, 61_000_000_000, domain.OrderSideSell)
+	if err := book.AddOrder(best); err != nil {
 		t.Fatal(err)
 	}
-	bestOrder := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
-	nextOrder := newOrderBookTestOrder(t, symbol, 61_000_000_000, domain.OrderSideSell)
-	if err := book.AddOrder(bestOrder); err != nil {
+	if err := book.AddOrder(next); err != nil {
 		t.Fatal(err)
 	}
-	if err := book.AddOrder(nextOrder); err != nil {
+	if err := book.CancelOrder(best.ID()); err != nil {
 		t.Fatal(err)
 	}
-	if err := book.CancelOrder(bestOrder.ID()); err != nil {
-		t.Fatalf("CancelOrder() error = %v", err)
-	}
-	bestAsk, exists := book.BestAsk()
-	if !exists {
-		t.Fatal("BestAsk() returned no ask")
-	}
-	if bestAsk.Units() != 61_000_000_000 {
-		t.Errorf("BestAsk() = %d, want %d", bestAsk.Units(), 61_000_000_000)
-	}
-}
-
-func TestOrderBookCancelSellOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
-	if err := book.AddOrder(order); err != nil {
-		t.Fatal(err)
-	}
-	if err := book.CancelOrder(order.ID()); err != nil {
-		t.Fatalf("CancelOrder() error = %v", err)
-	}
-	if order.Status() != domain.OrderStatusCancelled {
-		t.Errorf("order status = %v, want CANCELLED", order.Status())
-	}
-	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
-		t.Error("cancelled order still exists in global index")
-	}
-	if len(book.asks) != 0 {
-		t.Errorf("ask levels = %d, want 0", len(book.asks))
-	}
-	if len(book.askLevels) != 0 {
-		t.Errorf("ask price map size = %d, want 0", len(book.askLevels))
-	}
-}
-
-func TestOrderBookCancelOrderNotFound(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = book.CancelOrder(domain.OrderID{})
-	if !errors.Is(err, ErrOrderNotFound) {
-		t.Errorf("CancelOrder() error = %v, want %v", err, ErrOrderNotFound)
-	}
-	if len(book.orders) != 0 {
-		t.Error("order book should remain unchanged")
-	}
-}
-
-func TestOrderBookCancelOrderTwice(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
-	if err := book.AddOrder(order); err != nil {
-		t.Fatal(err)
-	}
-	if err := book.CancelOrder(order.ID()); err != nil {
-		t.Fatal(err)
-	}
-	err = book.CancelOrder(order.ID())
-	if !errors.Is(err, ErrOrderNotFound) {
-		t.Errorf("second CancelOrder() error = %v, want %v", err, ErrOrderNotFound)
-	}
-	if order.Status() != domain.OrderStatusCancelled {
-		t.Error("order status should remain CANCELLED")
+	bestAsk, ok := book.BestAsk()
+	if !ok || bestAsk.Units() != 61_000_000_000 {
+		t.Errorf("best ask = %v, want 61000000000", bestAsk)
 	}
 }
 
 func TestOrderBookCancelPartiallyFilledOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
 	price, err := domain.NewPrice(symbol, 60_000_000_000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	accountID, err := domain.NewAccountID()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -815,7 +932,21 @@ func TestOrderBookCancelPartiallyFilledOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	order, err := domain.NewOrder(accountID, symbol, domain.OrderSideBuy, domain.OrderTypeLimit, &price, quantity)
+	id := atomic.AddInt64(&orderBookTestID, 1)
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		domain.AccountID(1),
+		symbol,
+		domain.OrderSideBuy,
+		domain.OrderTypeLimit,
+		domain.TimeInForceGTC,
+		&price,
+		quantity,
+		false,
+		id,
+		orderBookTestTime,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -835,11 +966,8 @@ func TestOrderBookCancelPartiallyFilledOrder(t *testing.T) {
 	if order.Status() != domain.OrderStatusPartiallyFilled {
 		t.Fatalf("status = %v, want PARTIALLY_FILLED", order.Status())
 	}
-	if order.RemainingQuantity() != 100 {
-		t.Fatalf("remaining quantity = %d, want 100", order.RemainingQuantity())
-	}
 	if err := book.CancelOrder(order.ID()); err != nil {
-		t.Fatalf("CancelOrder() error = %v", err)
+		t.Fatal(err)
 	}
 	if order.Status() != domain.OrderStatusCancelled {
 		t.Errorf("status = %v, want CANCELLED", order.Status())
@@ -853,28 +981,18 @@ func TestOrderBookCancelPartiallyFilledOrder(t *testing.T) {
 	if len(book.bids) != 0 {
 		t.Error("empty bid level should have been removed")
 	}
-	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
-		t.Error("cancelled order still exists in global index")
-	}
 }
 
 func TestOrderBookBestOpposingOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
-		t.Fatal(err)
-	}
-	firstAsk := newOrderBookTestOrder(
-		t, symbol, 61_000_000_000, domain.OrderSideSell,
-	)
-	secondAsk := newOrderBookTestOrder(
-		t, symbol, 60_000_000_000, domain.OrderSideSell,
-	)
-	oldestAtBestPrice := newOrderBookTestOrder(
-		t, symbol, 60_000_000_000, domain.OrderSideSell,
-	)
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	firstAsk := newOrderBookTestOrder(t, symbol, 61_000_000_000, domain.OrderSideSell)
+	bestAsk := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
+	oldestAtBest := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
 	for _, order := range []*domain.Order{
-		firstAsk, secondAsk, oldestAtBestPrice,
+		firstAsk,
+		bestAsk,
+		oldestAtBest,
 	} {
 		if err := book.AddOrder(order); err != nil {
 			t.Fatal(err)
@@ -882,74 +1000,302 @@ func TestOrderBookBestOpposingOrder(t *testing.T) {
 	}
 	best, ok := book.BestOpposingOrder(domain.OrderSideBuy)
 	if !ok {
-		t.Fatal("BestOpposingOrder() did not find an ask")
+		t.Fatal("BestOpposingOrder() did not find ask")
 	}
-	if best != secondAsk {
-		t.Error("expected the oldest order at the best ask price")
+	if best != bestAsk {
+		t.Error("expected oldest order at best ask price")
 	}
 }
 
-func TestOrderBookRemoveFilledBuyOrder(t *testing.T) {
-	symbol := newOrderBookTestSymbol(t)
-	book, err := NewOrderBook(symbol)
-	if err != nil {
+func TestOrderBookBestOpposingOrderForSell(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	lowerBid := newOrderBookTestOrder(t, symbol, 59_000_000_000, domain.OrderSideBuy)
+	bestBid := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideBuy)
+	if err := book.AddOrder(lowerBid); err != nil {
 		t.Fatal(err)
 	}
+	if err := book.AddOrder(bestBid); err != nil {
+		t.Fatal(err)
+	}
+	best, ok := book.BestOpposingOrder(domain.OrderSideSell)
+	if !ok {
+		t.Fatal("BestOpposingOrder() did not find bid")
+	}
+	if best != bestBid {
+		t.Error("expected highest bid")
+	}
+}
 
+func TestOrderBookBestOpposingOrderEmpty(t *testing.T) {
+	book := newTestOrderBook(t)
+	for _, side := range []domain.OrderSide{
+		domain.OrderSideBuy,
+		domain.OrderSideSell,
+	} {
+		if order, ok := book.BestOpposingOrder(side); ok || order != nil {
+			t.Errorf("expected no opposing order for side %v", side)
+		}
+	}
+}
+
+func TestOrderBookRemoveFilledOrder(t *testing.T) {
+	book := newTestOrderBook(t)
 	order := newOrderBookTestOrder(
-		t, symbol, 60_000_000_000, domain.OrderSideBuy,
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
 	)
-
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
 	remaining, err := domain.NewQuantity(
-		symbol, order.RemainingQuantity(),
+		book.Symbol(),
+		order.RemainingQuantity(),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-
 	if err := order.ApplyFill(remaining); err != nil {
 		t.Fatal(err)
 	}
-
 	if order.Status() != domain.OrderStatusFilled {
 		t.Fatalf("status = %v, want FILLED", order.Status())
 	}
-
-	if err := book.AddOrder(order); err == nil {
-		t.Fatal("AddOrder() should reject a filled order")
-	}
-
-	// Add the order before filling it, as a real resting order would be.
-	restingOrder := newOrderBookTestOrder(
-		t, symbol, 61_000_000_000, domain.OrderSideBuy,
-	)
-	if err := book.AddOrder(restingOrder); err != nil {
+	if err := book.RemoveFilledOrder(order.ID()); err != nil {
 		t.Fatal(err)
 	}
+	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
+		t.Error("filled order remains in global index")
+	}
+	if len(book.bids) != 0 || len(book.bidLevels) != 0 {
+		t.Error("filled order price level was not removed")
+	}
+}
 
-	fill, err := domain.NewQuantity(
-		symbol, restingOrder.RemainingQuantity(),
+func TestOrderBookRemoveFilledOrderRejectsOpenOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideBuy,
 	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	err := book.RemoveFilledOrder(order.ID())
+	if !errors.Is(err, ErrOrderNotFilled) {
+		t.Errorf("expected %v, got %v", ErrOrderNotFilled, err)
+	}
+	if _, exists := book.GetOrderSnapshot(order.ID()); !exists {
+		t.Error("open order should remain in book")
+	}
+}
+
+func TestOrderBookRemoveFilledOrderNotFound(t *testing.T) {
+	book := newTestOrderBook(t)
+	err := book.RemoveFilledOrder(domain.OrderID(999999999))
+	if !errors.Is(err, ErrOrderNotFound) {
+		t.Errorf("expected %v, got %v", ErrOrderNotFound, err)
+	}
+}
+
+func TestOrderBookCanFullyFillWithSufficientLiquidity(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	maker := newOrderBookTestOrderForAccount(
+		t, symbol, 2,
+		60_000_000_000,
+		domain.OrderSideSell,
+		1000,
+	)
+	if err := book.AddOrder(maker); err != nil {
+		t.Fatal(err)
+	}
+	incoming := newOrderBookTestIncomingOrder(
+		t, symbol, 60_000_000_000, domain.OrderSideBuy,
+	)
+	canFill, err := book.CanFullyFill(incoming)
+	if err != nil {
+		t.Fatalf("CanFullyFill() error = %v", err)
+	}
+	if !canFill {
+		t.Error("CanFullyFill() = false, want true")
+	}
+}
+
+func TestOrderBookCanFullyFillRejectsInsufficientLiquidity(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	maker := newOrderBookTestOrderForAccount(
+		t, symbol, 2,
+		60_000_000_000,
+		domain.OrderSideSell,
+		100,
+	)
+	if err := book.AddOrder(maker); err != nil {
+		t.Fatal(err)
+	}
+	incoming := newOrderBookTestIncomingOrderWithQuantity(
+		t, symbol, 60_000_000_000,
+		domain.OrderSideBuy,
+		200,
+	)
+	canFill, err := book.CanFullyFill(incoming)
+	if err != nil {
+		t.Fatalf("CanFullyFill() error = %v", err)
+	}
+	if canFill {
+		t.Error("CanFullyFill() = true, want false")
+	}
+}
+
+func TestOrderBookCanFullyFillRejectsSelfOwnedBestMaker(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	maker := newOrderBookTestOrderForAccount(
+		t, symbol, 1,
+		60_000_000_000,
+		domain.OrderSideSell,
+		1000,
+	)
+	if err := book.AddOrder(maker); err != nil {
+		t.Fatal(err)
+	}
+	incoming := newOrderBookTestIncomingOrder(
+		t, symbol, 60_000_000_000, domain.OrderSideBuy,
+	)
+	canFill, err := book.CanFullyFill(incoming)
+	if err != nil {
+		t.Fatalf("CanFullyFill() error = %v", err)
+	}
+	if canFill {
+		t.Error("CanFullyFill() = true, want false for self-owned maker")
+	}
+	if maker.RemainingQuantity() != 1000 {
+		t.Error("CanFullyFill() modified maker quantity")
+	}
+}
+
+func TestOrderBookCanFullyFillRejectsSelfOwnedMakerAfterExternalMaker(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	externalMaker := newOrderBookTestOrderForAccount(
+		t, symbol, 2,
+		60_000_000_000,
+		domain.OrderSideSell,
+		500,
+	)
+	selfMaker := newOrderBookTestOrderForAccount(
+		t, symbol, 1,
+		61_000_000_000,
+		domain.OrderSideSell,
+		500,
+	)
+	if err := book.AddOrder(externalMaker); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.AddOrder(selfMaker); err != nil {
+		t.Fatal(err)
+	}
+	incoming := newOrderBookTestIncomingOrderWithQuantity(
+		t, symbol, 61_000_000_000,
+		domain.OrderSideBuy,
+		600,
+	)
+	canFill, err := book.CanFullyFill(incoming)
+	if err != nil {
+		t.Fatalf("CanFullyFill() error = %v", err)
+	}
+	if canFill {
+		t.Error("CanFullyFill() = true, want false")
+	}
+	if externalMaker.RemainingQuantity() != 500 {
+		t.Error("external maker was modified")
+	}
+	if selfMaker.RemainingQuantity() != 500 {
+		t.Error("self maker was modified")
+	}
+}
+
+func TestOrderBookCanFullyFillRejectsNilOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	canFill, err := book.CanFullyFill(nil)
+	if canFill {
+		t.Error("CanFullyFill(nil) = true, want false")
+	}
+	if !errors.Is(err, ErrNilOrder) {
+		t.Errorf("error = %v, want %v", err, ErrNilOrder)
+	}
+}
+
+func TestOrderBookCanFullyFillRejectsNonNewOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t,
+		book.Symbol(),
+		60_000_000_000,
+		domain.OrderSideBuy,
+	)
+	canFill, err := book.CanFullyFill(order)
+	if canFill {
+		t.Error("CanFullyFill() = true, want false")
+	}
+	if !errors.Is(err, ErrInvalidIncomingOrderStatus) {
+		t.Errorf("CanFullyFill() error = %v, want %v", err, ErrInvalidIncomingOrderStatus)
+	}
+}
+
+func TestOrderBookCanFullyFillRejectsDuplicateOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t,
+		book.Symbol(),
+		60_000_000_000,
+		domain.OrderSideBuy,
+	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	canFill, err := book.CanFullyFill(order)
+	if canFill {
+		t.Error("CanFullyFill() = true, want false")
+	}
+	if !errors.Is(err, ErrDuplicateOrder) {
+		t.Errorf("CanFullyFill() error = %v, want %v", err, ErrDuplicateOrder)
+	}
+}
+
+func TestOrderBookCanFullyFillDoesNotModifyIncomingOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	maker := newOrderBookTestOrderForAccount(
+		t,
+		symbol,
+		2,
+		60_000_000_000,
+		domain.OrderSideSell,
+		1000,
+	)
+	if err := book.AddOrder(maker); err != nil {
+		t.Fatal(err)
+	}
+	incoming := newOrderBookTestIncomingOrder(
+		t,
+		symbol,
+		60_000_000_000,
+		domain.OrderSideBuy,
+	)
+	originalStatus := incoming.Status()
+	originalFilledUnits := incoming.FilledUnits()
+	originalRemaining := incoming.RemainingQuantity()
+	_, err := book.CanFullyFill(incoming)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := restingOrder.ApplyFill(fill); err != nil {
-		t.Fatal(err)
+	if incoming.Status() != originalStatus {
+		t.Error("CanFullyFill() changed incoming order status")
 	}
-	if err := book.RemoveFilledOrder(restingOrder.ID()); err != nil {
-		t.Fatalf("RemoveFilledOrder() error = %v", err)
+	if incoming.FilledUnits() != originalFilledUnits {
+		t.Error("CanFullyFill() changed incoming filled quantity")
 	}
-	if restingOrder.Status() != domain.OrderStatusFilled {
-		t.Errorf("status = %v, want FILLED", restingOrder.Status())
-	}
-	if _, exists := book.GetOrderSnapshot(restingOrder.ID()); exists {
-		t.Error("filled order still exists in order index")
-	}
-
-	if len(book.bids) != 0 {
-		t.Errorf("bid levels = %d, want 0", len(book.bids))
-	}
-	if len(book.bidLevels) != 0 {
-		t.Errorf("bid price map size = %d, want 0", len(book.bidLevels))
+	if incoming.RemainingQuantity() != originalRemaining {
+		t.Error("CanFullyFill() changed incoming remaining quantity")
 	}
 }

@@ -2,15 +2,25 @@ package domain
 
 import (
 	"errors"
+	"math"
 	"testing"
 )
 
-func TestNewAmount(t *testing.T) {
+func newAmountTestAssets(t *testing.T) (Asset, Asset) {
+	t.Helper()
 	btc, err := NewAsset("BTC", "Bitcoin", 8)
 	if err != nil {
 		t.Fatalf("failed to create BTC asset: %v", err)
 	}
+	usdt, err := NewAsset("USDT", "Tether", 6)
+	if err != nil {
+		t.Fatalf("failed to create USDT asset: %v", err)
+	}
+	return btc, usdt
+}
 
+func TestNewAmount(t *testing.T) {
+	btc, _ := newAmountTestAssets(t)
 	tests := []struct {
 		name          string
 		asset         Asset
@@ -31,6 +41,12 @@ func TestNewAmount(t *testing.T) {
 			expectedUnits: 0,
 		},
 		{
+			name:          "maximum int64 amount",
+			asset:         btc,
+			units:         math.MaxInt64,
+			expectedUnits: math.MaxInt64,
+		},
+		{
 			name:          "invalid asset",
 			asset:         Asset{},
 			units:         100,
@@ -43,48 +59,79 @@ func TestNewAmount(t *testing.T) {
 			expectedError: ErrNegativeAmount,
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			amount, err := NewAmount(tt.asset, tt.units)
-			if tt.expectedError == nil {
-				if err != nil {
-					t.Fatalf("expected no error, got %v", err)
-				}
-			} else if !errors.Is(err, tt.expectedError) {
-				t.Fatalf("expected error %v, got %v", tt.expectedError, err)
-			}
 			if tt.expectedError != nil {
+				if !errors.Is(err, tt.expectedError) {
+					t.Fatalf("expected error %v, got %v", tt.expectedError, err)
+				}
 				return
 			}
-			if amount.Units() != tt.expectedUnits {
-				t.Errorf("expected units %d, got %d", tt.expectedUnits, amount.units)
+			if err != nil {
+				t.Fatalf("expected no error, got %v", err)
 			}
-			if amount.Asset().Code() != btc.Code() {
-				t.Errorf("expected asset %q, got %q", btc.Code(), amount.Asset().Code())
+			if amount.Units() != tt.expectedUnits {
+				t.Errorf("expected units %d, got %d", tt.expectedUnits, amount.Units())
+			}
+			if amount.Asset() != btc {
+				t.Errorf("expected asset %+v, got %+v", btc, amount.Asset())
+			}
+			if !amount.IsValid() {
+				t.Error("expected constructed amount to be valid")
+			}
+		})
+	}
+}
+
+func TestAmountIsValid(t *testing.T) {
+	btc, _ := newAmountTestAssets(t)
+	tests := []struct {
+		name   string
+		amount Amount
+		want   bool
+	}{
+		{
+			name:   "valid positive amount",
+			amount: Amount{asset: btc, units: 100},
+			want:   true,
+		},
+		{
+			name:   "valid zero amount",
+			amount: Amount{asset: btc, units: 0},
+			want:   true,
+		},
+		{
+			name:   "valid maximum amount",
+			amount: Amount{asset: btc, units: math.MaxInt64},
+			want:   true,
+		},
+		{
+			name:   "invalid zero value amount",
+			amount: Amount{},
+			want:   false,
+		},
+		{
+			name:   "negative amount",
+			amount: Amount{asset: btc, units: -1},
+			want:   false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.amount.IsValid(); got != tt.want {
+				t.Errorf("IsValid() = %v, want %v", got, tt.want)
 			}
 		})
 	}
 }
 
 func TestAmountAdd(t *testing.T) {
-	btc, err := NewAsset("BTC", "Bitcoin", 8)
-	if err != nil {
-		t.Fatalf("failed to create BTC asset: %v", err)
-	}
-
-	usdt, err := NewAsset("USDT", "Tether", 6)
-	if err != nil {
-		t.Fatalf("failed to create USDT asset: %v", err)
-	}
-
+	btc, usdt := newAmountTestAssets(t)
 	btcWithDifferentPrecision, err := NewAsset("BTC", "Bitcoin", 6)
 	if err != nil {
 		t.Fatalf("failed to create alternate BTC asset: %v", err)
 	}
-
-	maxInt64 := int64(^uint64(0) >> 1)
-
 	tests := []struct {
 		name          string
 		first         Amount
@@ -105,6 +152,12 @@ func TestAmountAdd(t *testing.T) {
 			expectedUnits: 20,
 		},
 		{
+			name:          "addition reaches maximum int64 exactly",
+			first:         Amount{asset: btc, units: math.MaxInt64 - 1},
+			second:        Amount{asset: btc, units: 1},
+			expectedUnits: math.MaxInt64,
+		},
+		{
 			name:          "different assets",
 			first:         Amount{asset: btc, units: 10},
 			second:        Amount{asset: usdt, units: 20},
@@ -118,23 +171,39 @@ func TestAmountAdd(t *testing.T) {
 		},
 		{
 			name:          "addition overflow",
-			first:         Amount{asset: btc, units: maxInt64},
+			first:         Amount{asset: btc, units: math.MaxInt64},
 			second:        Amount{asset: btc, units: 1},
 			expectedError: ErrAmountOverflow,
 		},
 		{
-			name:          "invalid zero value amount",
+			name:          "invalid first amount",
 			first:         Amount{},
 			second:        Amount{asset: btc, units: 20},
 			expectedError: ErrInvalidAmountAsset,
 		},
+		{
+			name:          "invalid second amount",
+			first:         Amount{asset: btc, units: 10},
+			second:        Amount{},
+			expectedError: ErrInvalidAmountAsset,
+		},
+		{
+			name:          "negative first amount",
+			first:         Amount{asset: btc, units: -1},
+			second:        Amount{asset: btc, units: 20},
+			expectedError: ErrNegativeAmount,
+		},
+		{
+			name:          "negative second amount",
+			first:         Amount{asset: btc, units: 10},
+			second:        Amount{asset: btc, units: -1},
+			expectedError: ErrNegativeAmount,
+		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			firstUnitsBefore := tt.first.Units()
 			secondUnitsBefore := tt.second.Units()
-
 			result, err := tt.first.Add(tt.second)
 			if tt.expectedError != nil {
 				if !errors.Is(err, tt.expectedError) {
@@ -154,7 +223,6 @@ func TestAmountAdd(t *testing.T) {
 			if tt.first.Units() != firstUnitsBefore {
 				t.Error("first amount was modified")
 			}
-
 			if tt.second.Units() != secondUnitsBefore {
 				t.Error("second amount was modified")
 			}
@@ -163,19 +231,11 @@ func TestAmountAdd(t *testing.T) {
 }
 
 func TestAmountSubtract(t *testing.T) {
-	btc, err := NewAsset("BTC", "Bitcoin", 8)
-	if err != nil {
-		t.Fatalf("failed to create BTC asset: %v", err)
-	}
-	usdt, err := NewAsset("USDT", "Tether", 6)
-	if err != nil {
-		t.Fatalf("failed to create USDT asset: %v", err)
-	}
+	btc, usdt := newAmountTestAssets(t)
 	btcWithDifferentPrecision, err := NewAsset("BTC", "Bitcoin", 6)
 	if err != nil {
 		t.Fatalf("failed to create alternate BTC asset: %v", err)
 	}
-
 	tests := []struct {
 		name          string
 		first         Amount
@@ -202,6 +262,12 @@ func TestAmountSubtract(t *testing.T) {
 			expectedUnits: 0,
 		},
 		{
+			name:          "subtract maximum int64 amount",
+			first:         Amount{asset: btc, units: math.MaxInt64},
+			second:        Amount{asset: btc, units: math.MaxInt64},
+			expectedUnits: 0,
+		},
+		{
 			name:          "insufficient amount",
 			first:         Amount{asset: btc, units: 30},
 			second:        Amount{asset: btc, units: 100},
@@ -220,10 +286,28 @@ func TestAmountSubtract(t *testing.T) {
 			expectedError: ErrAmountAssetMismatch,
 		},
 		{
-			name:          "invalid zero value amount",
+			name:          "invalid first amount",
 			first:         Amount{},
 			second:        Amount{asset: btc, units: 30},
 			expectedError: ErrInvalidAmountAsset,
+		},
+		{
+			name:          "invalid second amount",
+			first:         Amount{asset: btc, units: 100},
+			second:        Amount{},
+			expectedError: ErrInvalidAmountAsset,
+		},
+		{
+			name:          "negative first amount",
+			first:         Amount{asset: btc, units: -1},
+			second:        Amount{asset: btc, units: 30},
+			expectedError: ErrNegativeAmount,
+		},
+		{
+			name:          "negative second amount",
+			first:         Amount{asset: btc, units: 100},
+			second:        Amount{asset: btc, units: -1},
+			expectedError: ErrNegativeAmount,
 		},
 	}
 	for _, tt := range tests {

@@ -1,33 +1,22 @@
 package domain
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
-type OrderID [16]byte
+const MaxClientOrderIDLength = 128
 
-func NewOrderID() (OrderID, error) {
-	var id OrderID
-	if _, err := rand.Read(id[:]); err != nil {
-		return OrderID{}, fmt.Errorf("generate order ID: %w", err)
-	}
-	id[6] = (id[6] & 0x0f) | 0x40
-	id[8] = (id[8] & 0x3f) | 0x80
-	return id, nil
+type OrderID int64
+
+func (id OrderID) IsValid() bool {
+	return id > 0
 }
 
 func (id OrderID) String() string {
-	return fmt.Sprintf(
-		"%x-%x-%x-%x-%x",
-		id[0:4],
-		id[4:6],
-		id[6:8],
-		id[8:10],
-		id[10:16],
-	)
+	return fmt.Sprintf("%d", id)
 }
 
 type OrderSide uint8
@@ -52,6 +41,20 @@ func (t OrderType) IsValid() bool {
 	return t == OrderTypeLimit || t == OrderTypeMarket
 }
 
+type TimeInForce uint8
+
+const (
+	TimeInForceGTC TimeInForce = iota + 1
+	TimeInForceIOC
+	TimeInForceFOK
+)
+
+func (t TimeInForce) IsValid() bool {
+	return t == TimeInForceGTC ||
+		t == TimeInForceIOC ||
+		t == TimeInForceFOK
+}
+
 type OrderStatus uint8
 
 const (
@@ -61,6 +64,7 @@ const (
 	OrderStatusFilled
 	OrderStatusCancelled
 	OrderStatusRejected
+	OrderStatusExpired
 )
 
 func (s OrderStatus) IsValid() bool {
@@ -70,7 +74,8 @@ func (s OrderStatus) IsValid() bool {
 		OrderStatusPartiallyFilled,
 		OrderStatusFilled,
 		OrderStatusCancelled,
-		OrderStatusRejected:
+		OrderStatusRejected,
+		OrderStatusExpired:
 		return true
 	default:
 		return false
@@ -80,7 +85,8 @@ func (s OrderStatus) IsValid() bool {
 func (s OrderStatus) IsTerminal() bool {
 	return s == OrderStatusFilled ||
 		s == OrderStatusCancelled ||
-		s == OrderStatusRejected
+		s == OrderStatusRejected ||
+		s == OrderStatusExpired
 }
 
 func (s OrderStatus) CanTransitionTo(next OrderStatus) bool {
@@ -91,36 +97,44 @@ func (s OrderStatus) CanTransitionTo(next OrderStatus) bool {
 	case OrderStatusNew:
 		return next == OrderStatusOpen ||
 			next == OrderStatusRejected
-
 	case OrderStatusOpen:
 		return next == OrderStatusPartiallyFilled ||
 			next == OrderStatusFilled ||
-			next == OrderStatusCancelled
-
+			next == OrderStatusCancelled ||
+			next == OrderStatusExpired
 	case OrderStatusPartiallyFilled:
 		return next == OrderStatusPartiallyFilled ||
 			next == OrderStatusFilled ||
-			next == OrderStatusCancelled
+			next == OrderStatusCancelled ||
+			next == OrderStatusExpired
 	default:
 		return false
 	}
 }
 
 type Order struct {
-	id          OrderID
-	accountID   AccountID
-	symbol      Symbol
-	side        OrderSide
-	orderType   OrderType
-	price       *Price
-	quantity    Quantity
-	filledUnits int64
-	status      OrderStatus
-	createdAt   time.Time
+	id            OrderID
+	clientOrderID string
+	accountID     AccountID
+	symbol        Symbol
+	side          OrderSide
+	orderType     OrderType
+	timeInForce   TimeInForce
+	price         *Price
+	quantity      Quantity
+	filledUnits   int64
+	status        OrderStatus
+	postOnly      bool
+	seqCreated    int64
+	createdAt     time.Time
 }
 
 func (o Order) ID() OrderID {
 	return o.id
+}
+
+func (o Order) ClientOrderID() string {
+	return o.clientOrderID
 }
 
 func (o Order) AccountID() AccountID {
@@ -137,6 +151,10 @@ func (o Order) Side() OrderSide {
 
 func (o Order) Type() OrderType {
 	return o.orderType
+}
+
+func (o Order) TimeInForce() TimeInForce {
+	return o.timeInForce
 }
 
 func (o Order) Price() (Price, bool) {
@@ -158,6 +176,14 @@ func (o Order) Status() OrderStatus {
 	return o.status
 }
 
+func (o Order) PostOnly() bool {
+	return o.postOnly
+}
+
+func (o Order) SequenceCreated() int64 {
+	return o.seqCreated
+}
+
 func (o Order) CreatedAt() time.Time {
 	return o.createdAt
 }
@@ -167,7 +193,7 @@ func (o Order) RemainingQuantity() int64 {
 }
 
 func (o *Order) transitionTo(next OrderStatus) error {
-	if !o.status.CanTransitionTo(next) {
+	if o == nil || !o.status.CanTransitionTo(next) {
 		return ErrInvalidOrderTransition
 	}
 	o.status = next
@@ -182,25 +208,39 @@ func (o *Order) Reject() error {
 	return o.transitionTo(OrderStatusRejected)
 }
 
+func (o *Order) Expire() error {
+	return o.transitionTo(OrderStatusExpired)
+}
+
 func (o Order) ValidateFill(fill Quantity) error {
 	if o.status != OrderStatusOpen &&
 		o.status != OrderStatusPartiallyFilled {
 		return ErrOrderNotFillable
 	}
+	if !o.symbol.IsValid() ||
+		!o.quantity.IsValid() ||
+		o.quantity.Symbol() != o.symbol {
+		return ErrInvalidOrderFill
+	}
 	if o.filledUnits < 0 || o.filledUnits >= o.quantity.Units() {
 		return ErrInvalidOrderFill
 	}
-	validFill, err := NewQuantity(fill.Symbol(), fill.Units())
-	if err != nil {
+	if !fill.symbol.IsValid() {
 		return ErrInvalidOrderFill
 	}
-	if validFill.Symbol() != o.symbol {
+	if fill.symbol != o.symbol {
 		return ErrOrderFillSymbolMismatch
 	}
-	if validFill.Units() > o.RemainingQuantity() {
+	fillUnits := fill.Units()
+	if fillUnits <= 0 ||
+		uint64(fillUnits) > o.symbol.MaxQuantity() ||
+		uint64(fillUnits)%o.symbol.LotSize() != 0 {
+		return ErrInvalidOrderFill
+	}
+	if fillUnits > o.RemainingQuantity() {
 		return ErrOrderOverfill
 	}
-	newFilledUnits := o.filledUnits + validFill.Units()
+	newFilledUnits := o.filledUnits + fillUnits
 	nextStatus := OrderStatusPartiallyFilled
 	if newFilledUnits == o.quantity.Units() {
 		nextStatus = OrderStatusFilled
@@ -212,6 +252,9 @@ func (o Order) ValidateFill(fill Quantity) error {
 }
 
 func (o *Order) ApplyFill(fill Quantity) error {
+	if o == nil {
+		return ErrOrderNotFillable
+	}
 	if err := o.ValidateFill(fill); err != nil {
 		return err
 	}
@@ -228,6 +271,9 @@ func (o *Order) ApplyFill(fill Quantity) error {
 }
 
 func (o *Order) Cancel() error {
+	if o == nil {
+		return ErrOrderNotCancellable
+	}
 	if err := o.transitionTo(OrderStatusCancelled); err != nil {
 		return ErrOrderNotCancellable
 	}
@@ -235,16 +281,24 @@ func (o *Order) Cancel() error {
 }
 
 var (
+	ErrInvalidOrderID              = errors.New("order ID must be positive")
 	ErrInvalidOrderAccount         = errors.New("order account ID is invalid")
+	ErrInvalidClientOrderID        = errors.New("client order ID cannot be empty")
+	ErrClientOrderIDTooLong        = errors.New("client order ID exceeds maximum length")
+	ErrInvalidOrderSequence        = errors.New("order creation sequence must be positive")
+	ErrInvalidOrderTimestamp       = errors.New("order creation timestamp is required")
 	ErrInvalidOrderSymbol          = errors.New("order symbol is invalid")
 	ErrInvalidOrderSide            = errors.New("order side is invalid")
 	ErrInvalidOrderType            = errors.New("order type is invalid")
+	ErrInvalidTimeInForce          = errors.New("order time in force is invalid")
 	ErrInvalidOrderQuantity        = errors.New("order quantity is invalid")
 	ErrOrderQuantitySymbolMismatch = errors.New("order quantity symbol does not match order symbol")
 	ErrLimitOrderPriceRequired     = errors.New("limit order requires a price")
 	ErrMarketOrderPriceNotAllowed  = errors.New("market order cannot have a limit price")
 	ErrInvalidOrderPrice           = errors.New("order price is invalid")
 	ErrOrderPriceSymbolMismatch    = errors.New("order price symbol does not match order symbol")
+	ErrPostOnlyRequiresLimit       = errors.New("post-only is only valid for limit orders")
+	ErrMarketOrderRequiresIOC      = errors.New("market orders must use IOC or FOK")
 	ErrOrderNotFillable            = errors.New("order is not in a fillable state")
 	ErrInvalidOrderFill            = errors.New("order fill quantity is invalid")
 	ErrOrderFillSymbolMismatch     = errors.New("order fill symbol does not match order symbol")
@@ -254,50 +308,73 @@ var (
 )
 
 func NewOrder(
+	id OrderID,
+	clientOrderID string,
 	accountID AccountID,
 	symbol Symbol,
 	side OrderSide,
 	orderType OrderType,
+	timeInForce TimeInForce,
 	price *Price,
 	quantity Quantity,
+	postOnly bool,
+	seqCreated int64,
+	createdAt time.Time,
 ) (Order, error) {
-	if accountID == (AccountID{}) {
+	if !id.IsValid() {
+		return Order{}, ErrInvalidOrderID
+	}
+	if !accountID.IsValid() {
 		return Order{}, ErrInvalidOrderAccount
 	}
-	validSymbol, err := NewSymbol(
-		symbol.Code(),
-		symbol.BaseAsset(),
-		symbol.QuoteAsset(),
-		symbol.TickSize(),
-		symbol.LotSize(),
-	)
-	if err != nil {
+	clientOrderID = strings.TrimSpace(clientOrderID)
+	if clientOrderID == "" {
+		return Order{}, ErrInvalidClientOrderID
+	}
+	if len([]rune(clientOrderID)) > MaxClientOrderIDLength {
+		return Order{}, ErrClientOrderIDTooLong
+	}
+	if seqCreated <= 0 {
+		return Order{}, ErrInvalidOrderSequence
+	}
+	if createdAt.IsZero() {
+		return Order{}, ErrInvalidOrderTimestamp
+	}
+	if !symbol.IsValid() {
 		return Order{}, ErrInvalidOrderSymbol
 	}
-	symbol = validSymbol
 	if !side.IsValid() {
 		return Order{}, ErrInvalidOrderSide
 	}
 	if !orderType.IsValid() {
 		return Order{}, ErrInvalidOrderType
 	}
-	validQuantity, err := NewQuantity(quantity.Symbol(), quantity.Units())
-	if err != nil {
+	if !timeInForce.IsValid() {
+		return Order{}, ErrInvalidTimeInForce
+	}
+	if postOnly && orderType != OrderTypeLimit {
+		return Order{}, ErrPostOnlyRequiresLimit
+	}
+	if orderType == OrderTypeMarket &&
+		timeInForce != TimeInForceIOC &&
+		timeInForce != TimeInForceFOK {
+		return Order{}, ErrMarketOrderRequiresIOC
+	}
+	if !quantity.IsValid() {
 		return Order{}, ErrInvalidOrderQuantity
 	}
-	if validQuantity.Symbol() != symbol {
+	if quantity.Symbol() != symbol {
 		return Order{}, ErrOrderQuantitySymbolMismatch
 	}
-	quantity = validQuantity
+	if err := symbol.ValidateQuantity(uint64(quantity.Units())); err != nil {
+		return Order{}, ErrInvalidOrderQuantity
+	}
 	switch orderType {
 	case OrderTypeLimit:
 		if price == nil {
 			return Order{}, ErrLimitOrderPriceRequired
 		}
-		validPrice, err := NewPrice(
-			price.Symbol(),
-			price.Units(),
-		)
+		validPrice, err := NewPrice(price.Symbol(), price.Units())
 		if err != nil {
 			return Order{}, ErrInvalidOrderPrice
 		}
@@ -310,20 +387,20 @@ func NewOrder(
 			return Order{}, ErrMarketOrderPriceNotAllowed
 		}
 	}
-	id, err := NewOrderID()
-	if err != nil {
-		return Order{}, fmt.Errorf("create order ID: %w", err)
-	}
 	return Order{
-		id:          id,
-		accountID:   accountID,
-		symbol:      symbol,
-		side:        side,
-		orderType:   orderType,
-		price:       price,
-		quantity:    quantity,
-		filledUnits: 0,
-		status:      OrderStatusNew,
-		createdAt:   time.Now().UTC(),
+		id:            id,
+		clientOrderID: clientOrderID,
+		accountID:     accountID,
+		symbol:        symbol,
+		side:          side,
+		orderType:     orderType,
+		timeInForce:   timeInForce,
+		price:         price,
+		quantity:      quantity,
+		filledUnits:   0,
+		status:        OrderStatusNew,
+		postOnly:      postOnly,
+		seqCreated:    seqCreated,
+		createdAt:     createdAt.UTC(),
 	}, nil
 }

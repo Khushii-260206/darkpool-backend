@@ -14,13 +14,7 @@ type Price struct {
 }
 
 func NewPrice(symbol Symbol, units int64) (Price, error) {
-	if _, err := NewSymbol(
-		symbol.Code(),
-		symbol.BaseAsset(),
-		symbol.QuoteAsset(),
-		symbol.TickSize(),
-		symbol.LotSize(),
-	); err != nil {
+	if !symbol.IsValid() {
 		return Price{}, ErrInvalidPriceSymbol
 	}
 	if units <= 0 {
@@ -41,4 +35,9 @@ func (p Price) Symbol() Symbol {
 
 func (p Price) Units() int64 {
 	return p.units
+}
+
+func (p Price) IsValid() bool {
+	_, err := NewPrice(p.symbol, p.units)
+	return err == nil
 }

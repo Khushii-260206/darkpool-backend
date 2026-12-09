@@ -4,7 +4,7 @@ import "errors"
 
 var (
 	ErrInvalidQuantitySymbol = errors.New("quantity symbol is invalid")
-	ErrInvalidQuantity       = errors.New("quantity must be greater than zero")
+	ErrInvalidQuantity       = errors.New("quantity must be greater than zero and within symbol limits")
 	ErrQuantityNotOnLot      = errors.New("quantity does not match symbol lot size")
 )
 
@@ -14,22 +14,15 @@ type Quantity struct {
 }
 
 func NewQuantity(symbol Symbol, units int64) (Quantity, error) {
-	if _, err := NewSymbol(
-		symbol.Code(),
-		symbol.BaseAsset(),
-		symbol.QuoteAsset(),
-		symbol.TickSize(),
-		symbol.LotSize(),
-	); err != nil {
+	if !symbol.IsValid() {
 		return Quantity{}, ErrInvalidQuantitySymbol
 	}
 	if units <= 0 {
 		return Quantity{}, ErrInvalidQuantity
 	}
-	if uint64(units)%symbol.LotSize() != 0 {
-		return Quantity{}, ErrQuantityNotOnLot
+	if err := symbol.ValidateExecutionQuantity(uint64(units)); err != nil {
+		return Quantity{}, err
 	}
-
 	return Quantity{
 		symbol: symbol,
 		units:  units,
@@ -42,4 +35,9 @@ func (q Quantity) Symbol() Symbol {
 
 func (q Quantity) Units() int64 {
 	return q.units
+}
+
+func (q Quantity) IsValid() bool {
+	_, err := NewQuantity(q.symbol, q.units)
+	return err == nil
 }

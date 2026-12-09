@@ -28,14 +28,10 @@ func newTradeTestData(t *testing.T) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	var makerOrderID OrderID
-	makerOrderID[0] = 1
-	var takerOrderID OrderID
-	takerOrderID[0] = 2
-	var makerAccountID AccountID
-	makerAccountID[0] = 1
-	var takerAccountID AccountID
-	takerAccountID[0] = 2
+	makerOrderID := OrderID(1)
+	takerOrderID := OrderID(2)
+	makerAccountID := AccountID(1)
+	takerAccountID := AccountID(2)
 	price, err := NewPrice(symbol, 60_000_000_000)
 	if err != nil {
 		t.Fatal(err)
@@ -47,215 +43,157 @@ func newTradeTestData(t *testing.T) (
 	return symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, quantity
 }
 
-func TestNewTradeID(t *testing.T) {
-	id, err := NewTradeID()
+func newTestTrade(
+	t *testing.T,
+	symbol Symbol,
+	makerOrderID OrderID,
+	makerAccountID AccountID,
+	takerOrderID OrderID,
+	takerAccountID AccountID,
+	price Price,
+	quantity Quantity,
+) Trade {
+	t.Helper()
+	executedAt := time.Date(
+		2026, time.December, 1,
+		12, 0, 0, 0,
+		time.UTC,
+	)
+	trade, err := NewTrade(
+		TradeID(1),
+		symbol,
+		makerOrderID,
+		makerAccountID,
+		takerOrderID,
+		takerAccountID,
+		OrderSideBuy,
+		price,
+		quantity,
+		10,
+		5,
+		100,
+		0,
+		executedAt,
+	)
 	if err != nil {
-		t.Fatalf("NewTradeID() error = %v", err)
+		t.Fatalf("NewTrade() error = %v", err)
 	}
-	if id == (TradeID{}) {
-		t.Fatal("NewTradeID() returned zero ID")
-	}
-	if version := id[6] >> 4; version != 4 {
-		t.Errorf("UUID version = %d, want 4", version)
-	}
-	if variant := id[8] >> 6; variant != 2 {
-		t.Errorf("UUID variant bits = %b, want 10", variant)
-	}
+	return trade
 }
 
-func TestTradeIDString(t *testing.T) {
-	id := TradeID{
-		0x12, 0x34, 0x56, 0x78,
-		0x9a, 0xbc,
-		0xde, 0xf0,
-		0x12, 0x34,
-		0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0,
+func TestTradeID(t *testing.T) {
+	tests := []struct {
+		name string
+		id   TradeID
+		want bool
+	}{
+		{"positive ID", TradeID(123), true},
+		{"zero ID", TradeID(0), false},
+		{"negative ID", TradeID(-1), false},
 	}
-	want := "12345678-9abc-def0-1234-56789abcdef0"
-	if got := id.String(); got != want {
-		t.Errorf("String() = %q, want %q", got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.id.IsValid(); got != tt.want {
+				t.Errorf("IsValid() = %v, want %v", got, tt.want)
+			}
+		})
 	}
-}
-
-func TestNewTradeIDUniqueness(t *testing.T) {
-	first, err := NewTradeID()
-	if err != nil {
-		t.Fatalf("first NewTradeID() error = %v", err)
-	}
-	second, err := NewTradeID()
-	if err != nil {
-		t.Fatalf("second NewTradeID() error = %v", err)
-	}
-	if first == second {
-		t.Fatal("generated duplicate TradeIDs")
+	if got := TradeID(123).String(); got != "123" {
+		t.Errorf("String() = %q, want %q", got, "123")
 	}
 }
 
 func TestNewTrade(t *testing.T) {
 	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, quantity := newTradeTestData(t)
+	executedAt := time.Date(
+		2026, time.December, 1,
+		12, 0, 0, 0,
+		time.UTC,
+	)
 	trade, err := NewTrade(
+		TradeID(42),
 		symbol,
 		makerOrderID,
 		makerAccountID,
 		takerOrderID,
 		takerAccountID,
+		OrderSideBuy,
 		price,
 		quantity,
+		10,
+		5,
+		100,
+		0,
+		executedAt,
 	)
 	if err != nil {
 		t.Fatalf("NewTrade() error = %v", err)
 	}
-	if trade.id == (TradeID{}) {
-		t.Error("trade ID should not be zero")
+	if trade.ID() != TradeID(42) {
+		t.Errorf("ID() = %v, want 42", trade.ID())
 	}
-	if trade.symbol != symbol {
+	if trade.Symbol() != symbol {
 		t.Error("trade symbol mismatch")
 	}
-	if trade.makerOrderID != makerOrderID {
+	if trade.MakerOrderID() != makerOrderID {
 		t.Error("maker order ID mismatch")
 	}
-	if trade.makerAccountID != makerAccountID {
+	if trade.MakerAccountID() != makerAccountID {
 		t.Error("maker account ID mismatch")
 	}
-	if trade.takerOrderID != takerOrderID {
+	if trade.TakerOrderID() != takerOrderID {
 		t.Error("taker order ID mismatch")
 	}
-	if trade.takerAccountID != takerAccountID {
+	if trade.TakerAccountID() != takerAccountID {
 		t.Error("taker account ID mismatch")
 	}
-	if trade.price != price {
+	if trade.TakerSide() != OrderSideBuy {
+		t.Errorf("TakerSide() = %v, want BUY", trade.TakerSide())
+	}
+	if trade.Price() != price {
 		t.Error("trade price mismatch")
 	}
-	if trade.quantity != quantity {
+	if trade.Quantity() != quantity {
 		t.Error("trade quantity mismatch")
 	}
-	if trade.executedAt.IsZero() {
-		t.Error("execution timestamp should not be zero")
+	if trade.TakerFee() != 10 {
+		t.Errorf("TakerFee() = %d, want 10", trade.TakerFee())
 	}
-	if trade.executedAt.Location() != time.UTC {
+	if trade.MakerFee() != 5 {
+		t.Errorf("MakerFee() = %d, want 5", trade.MakerFee())
+	}
+	if trade.Sequence() != 100 {
+		t.Errorf("Sequence() = %d, want 100", trade.Sequence())
+	}
+	if trade.TradeIndex() != 0 {
+		t.Errorf("TradeIndex() = %d, want 0", trade.TradeIndex())
+	}
+	if !trade.ExecutedAt().Equal(executedAt) {
+		t.Errorf("ExecutedAt() = %v, want %v", trade.ExecutedAt(), executedAt)
+	}
+	if trade.ExecutedAt().Location() != time.UTC {
 		t.Error("execution timestamp should use UTC")
 	}
 }
 
-func TestNewTradeRejectsZeroMakerOrderID(t *testing.T) {
-	symbol, _, makerAccountID, takerOrderID, takerAccountID, price, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		OrderID{},
-		makerAccountID,
-		takerOrderID,
-		takerAccountID,
-		price,
-		quantity,
+func TestNewTradeRejectsInvalidInputs(t *testing.T) {
+	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, quantity := newTradeTestData(t)
+	executedAt := time.Date(
+		2026, time.December, 1,
+		12, 0, 0, 0,
+		time.UTC,
 	)
-	if !errors.Is(err, ErrInvalidTradeMakerOrder) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrInvalidTradeMakerOrder)
-	}
-}
-
-func TestNewTradeRejectsZeroTakerOrderID(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, _, takerAccountID, price, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		OrderID{},
-		takerAccountID,
-		price,
-		quantity,
-	)
-	if !errors.Is(err, ErrInvalidTradeTakerOrder) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrInvalidTradeTakerOrder)
-	}
-}
-
-func TestNewTradeRejectsSameOrderIDs(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, _, takerAccountID, price, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		makerOrderID,
-		takerAccountID,
-		price,
-		quantity,
-	)
-	if !errors.Is(err, ErrSameTradeOrders) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrSameTradeOrders)
-	}
-}
-
-func TestNewTradeRejectsZeroMakerAccountID(t *testing.T) {
-	symbol, makerOrderID, _, takerOrderID, takerAccountID, price, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		makerOrderID,
-		AccountID{},
-		takerOrderID,
-		takerAccountID,
-		price,
-		quantity,
-	)
-	if !errors.Is(err, ErrInvalidTradeMakerAccount) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrInvalidTradeMakerAccount)
-	}
-}
-
-func TestNewTradeRejectsZeroTakerAccountID(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, takerOrderID, _, price, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		takerOrderID,
-		AccountID{},
-		price,
-		quantity,
-	)
-	if !errors.Is(err, ErrInvalidTradeTakerAccount) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrInvalidTradeTakerAccount)
-	}
-}
-
-func TestNewTradeRejectsSameAccountIDs(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, takerOrderID, _, price, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		takerOrderID,
-		makerAccountID,
-		price,
-		quantity,
-	)
-	if !errors.Is(err, ErrSameTradeAccounts) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrSameTradeAccounts)
-	}
-}
-
-func TestNewTradeRejectsInvalidPrice(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, _, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		takerOrderID,
-		takerAccountID,
-		Price{},
-		quantity,
-	)
-	if !errors.Is(err, ErrInvalidTradePrice) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrInvalidTradePrice)
-	}
-}
-
-func TestNewTradeRejectsPriceSymbolMismatch(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, _, quantity := newTradeTestData(t)
-	eth, err := NewAsset("ETH", "Ethereum", 8)
+	otherBase, err := NewAsset("ETH", "Ethereum", 8)
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherSymbol, err := NewSymbol("ETH-USDT", eth, symbol.QuoteAsset(), 1000, 100)
+	otherSymbol, err := NewSymbol(
+		"ETH-USDT",
+		otherBase,
+		symbol.QuoteAsset(),
+		1000,
+		100,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,67 +201,346 @@ func TestNewTradeRejectsPriceSymbolMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		takerOrderID,
-		takerAccountID,
-		otherPrice,
-		quantity,
-	)
-	if !errors.Is(err, ErrTradePriceSymbolMismatch) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrTradePriceSymbolMismatch)
-	}
-}
-
-func TestNewTradeRejectsInvalidQuantity(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, _ := newTradeTestData(t)
-	_, err := NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		takerOrderID,
-		takerAccountID,
-		price,
-		Quantity{},
-	)
-	if !errors.Is(err, ErrInvalidTradeQuantity) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrInvalidTradeQuantity)
-	}
-}
-
-func TestNewTradeRejectsQuantitySymbolMismatch(t *testing.T) {
-	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, _ := newTradeTestData(t)
-	eth, err := NewAsset("ETH", "Ethereum", 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	otherSymbol, err := NewSymbol("ETH-USDT", eth, symbol.QuoteAsset(), 1000, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
 	otherQuantity, err := NewQuantity(otherSymbol, 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = NewTrade(
-		symbol,
-		makerOrderID,
-		makerAccountID,
-		takerOrderID,
-		takerAccountID,
-		price,
-		otherQuantity,
-	)
-	if !errors.Is(err, ErrTradeQuantitySymbolMismatch) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrTradeQuantitySymbolMismatch)
+	tests := []struct {
+		name         string
+		id           TradeID
+		symbol       Symbol
+		makerOrderID OrderID
+		makerAccount AccountID
+		takerOrderID OrderID
+		takerAccount AccountID
+		takerSide    OrderSide
+		price        Price
+		quantity     Quantity
+		takerFee     int64
+		makerFee     int64
+		sequence     int64
+		tradeIndex   int64
+		executedAt   time.Time
+		wantErr      error
+	}{
+		{
+			name:         "zero trade ID",
+			id:           TradeID(0),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeID,
+		},
+		{
+			name:         "invalid symbol",
+			id:           TradeID(1),
+			symbol:       Symbol{},
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeSymbol,
+		},
+		{
+			name:         "zero maker order ID",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: OrderID(0),
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeMakerOrder,
+		},
+		{
+			name:         "zero taker order ID",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: OrderID(0),
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeTakerOrder,
+		},
+		{
+			name:         "same order IDs",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: makerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrSameTradeOrders,
+		},
+		{
+			name:         "zero maker account ID",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: AccountID(0),
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeMakerAccount,
+		},
+		{
+			name:         "zero taker account ID",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: AccountID(0),
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeTakerAccount,
+		},
+		{
+			name:         "same account IDs",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: makerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrSameTradeAccounts,
+		},
+		{
+			name:         "invalid taker side",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSide(0),
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeSide,
+		},
+		{
+			name:         "invalid price",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        Price{},
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradePrice,
+		},
+		{
+			name:         "price symbol mismatch",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        otherPrice,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrTradePriceSymbolMismatch,
+		},
+		{
+			name:         "invalid quantity",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     Quantity{},
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeQuantity,
+		},
+		{
+			name:         "quantity symbol mismatch",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     otherQuantity,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrTradeQuantitySymbolMismatch,
+		},
+		{
+			name:         "zero sequence",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     0,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeSequence,
+		},
+		{
+			name:         "negative sequence",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     -1,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeSequence,
+		},
+		{
+			name:         "negative trade index",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			tradeIndex:   -1,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeIndex,
+		},
+		{
+			name:         "negative taker fee",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			takerFee:     -1,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeFee,
+		},
+		{
+			name:         "negative maker fee",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			makerFee:     -1,
+			sequence:     100,
+			executedAt:   executedAt,
+			wantErr:      ErrInvalidTradeFee,
+		},
+		{
+			name:         "zero execution timestamp",
+			id:           TradeID(1),
+			symbol:       symbol,
+			makerOrderID: makerOrderID,
+			makerAccount: makerAccountID,
+			takerOrderID: takerOrderID,
+			takerAccount: takerAccountID,
+			takerSide:    OrderSideBuy,
+			price:        price,
+			quantity:     quantity,
+			sequence:     100,
+			executedAt:   time.Time{},
+			wantErr:      ErrInvalidTradeTimestamp,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := NewTrade(
+				tt.id,
+				tt.symbol,
+				tt.makerOrderID,
+				tt.makerAccount,
+				tt.takerOrderID,
+				tt.takerAccount,
+				tt.takerSide,
+				tt.price,
+				tt.quantity,
+				tt.takerFee,
+				tt.makerFee,
+				tt.sequence,
+				tt.tradeIndex,
+				tt.executedAt,
+			)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("NewTrade() error = %v, want %v", err, tt.wantErr)
+			}
+		})
 	}
 }
 
 func TestTradeGetters(t *testing.T) {
 	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, quantity := newTradeTestData(t)
-	trade, err := NewTrade(
+	trade := newTestTrade(
+		t,
 		symbol,
 		makerOrderID,
 		makerAccountID,
@@ -332,11 +549,8 @@ func TestTradeGetters(t *testing.T) {
 		price,
 		quantity,
 	)
-	if err != nil {
-		t.Fatalf("NewTrade() error = %v", err)
-	}
-	if trade.ID() == (TradeID{}) {
-		t.Error("ID() returned zero value")
+	if trade.ID() != TradeID(1) {
+		t.Error("ID() returned incorrect value")
 	}
 	if trade.Symbol() != symbol {
 		t.Error("Symbol() returned incorrect value")
@@ -353,11 +567,26 @@ func TestTradeGetters(t *testing.T) {
 	if trade.TakerAccountID() != takerAccountID {
 		t.Error("TakerAccountID() returned incorrect value")
 	}
+	if trade.TakerSide() != OrderSideBuy {
+		t.Error("TakerSide() returned incorrect value")
+	}
 	if trade.Price() != price {
 		t.Error("Price() returned incorrect value")
 	}
 	if trade.Quantity() != quantity {
 		t.Error("Quantity() returned incorrect value")
+	}
+	if trade.TakerFee() != 10 {
+		t.Errorf("TakerFee() = %d, want 10", trade.TakerFee())
+	}
+	if trade.MakerFee() != 5 {
+		t.Errorf("MakerFee() = %d, want 5", trade.MakerFee())
+	}
+	if trade.Sequence() != 100 {
+		t.Errorf("Sequence() = %d, want 100", trade.Sequence())
+	}
+	if trade.TradeIndex() != 0 {
+		t.Errorf("TradeIndex() = %d, want 0", trade.TradeIndex())
 	}
 	if trade.ExecutedAt().IsZero() {
 		t.Error("ExecutedAt() returned zero timestamp")
@@ -367,39 +596,99 @@ func TestTradeGetters(t *testing.T) {
 	}
 }
 
-func TestNewTradeGeneratesUniqueIDs(t *testing.T) {
+func TestNewTradeNormalizesTimestampToUTC(t *testing.T) {
 	symbol, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, quantity := newTradeTestData(t)
-	first, err := NewTrade(
-		symbol, makerOrderID, makerAccountID,
-		takerOrderID, takerAccountID, price, quantity,
+	location := time.FixedZone("UTC+05:30", 5*60*60+30*60)
+	executedAt := time.Date(
+		2026, time.December, 1,
+		17, 30, 0, 0,
+		location,
 	)
-	if err != nil {
-		t.Fatalf("first NewTrade() error = %v", err)
-	}
-	second, err := NewTrade(
-		symbol, makerOrderID, makerAccountID,
-		takerOrderID, takerAccountID, price, quantity,
-	)
-	if err != nil {
-		t.Fatalf("second NewTrade() error = %v", err)
-	}
-	if first.ID() == second.ID() {
-		t.Error("two trades should not have the same ID")
-	}
-}
-
-func TestNewTradeRejectsInvalidSymbol(t *testing.T) {
-	_, makerOrderID, makerAccountID, takerOrderID, takerAccountID, price, quantity := newTradeTestData(t)
-	_, err := NewTrade(
-		Symbol{},
+	trade, err := NewTrade(
+		TradeID(10),
+		symbol,
 		makerOrderID,
 		makerAccountID,
 		takerOrderID,
 		takerAccountID,
+		OrderSideSell,
 		price,
 		quantity,
+		0,
+		0,
+		101,
+		1,
+		executedAt,
 	)
-	if !errors.Is(err, ErrInvalidTradeSymbol) {
-		t.Errorf("NewTrade() error = %v, want %v", err, ErrInvalidTradeSymbol)
+	if err != nil {
+		t.Fatalf("NewTrade() error = %v", err)
+	}
+	if trade.ExecutedAt().Location() != time.UTC {
+		t.Error("execution timestamp was not normalized to UTC")
+	}
+	if !trade.ExecutedAt().Equal(executedAt) {
+		t.Errorf("normalized timestamp = %v, want instant %v", trade.ExecutedAt(), executedAt)
+	}
+}
+
+func TestNewTradeAllowsExecutionBelowMinimumOrderQuantity(t *testing.T) {
+	base, err := NewAsset("BTC", "Bitcoin", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, err := NewAsset("USDT", "Tether", 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	symbol, err := NewSymbolWithConfig(
+		"BTC-USDT",
+		base,
+		quote,
+		1000,
+		100,
+		SymbolConfig{
+			MinQuantity:  1000,
+			MaxQuantity:  10000,
+			PriceBandBPS: 1000,
+			Status:       SymbolStatusTrading,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	price, err := NewPrice(symbol, 60_000_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executionQuantity, err := NewQuantity(symbol, 200)
+	if err != nil {
+		t.Fatalf("NewQuantity() should allow a valid execution quantity: %v", err)
+	}
+	executedAt := time.Date(
+		2026, time.December, 1,
+		12, 0, 0, 0,
+		time.UTC,
+	)
+	trade, err := NewTrade(
+		TradeID(1),
+		symbol,
+		OrderID(1),
+		AccountID(1),
+		OrderID(2),
+		AccountID(2),
+		OrderSideBuy,
+		price,
+		executionQuantity,
+		0,
+		0,
+		100,
+		0,
+		executedAt,
+	)
+	if err != nil {
+		t.Fatalf("NewTrade() rejected a valid execution quantity: %v", err)
+	}
+	if trade.Quantity().Units() != 200 {
+		t.Errorf("Quantity() = %d, want 200", trade.Quantity().Units())
 	}
 }

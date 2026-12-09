@@ -2,130 +2,21 @@ package orderbook
 
 import (
 	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
 )
 
-func TestNewPriceLevel(t *testing.T) {
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	quote, err := domain.NewAsset("USDT", "Tether", 6)
-	if err != nil {
-		t.Fatal(err)
-	}
-	symbol, err := domain.NewSymbol("BTC-USDT", base, quote, 1000, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	price, err := domain.NewPrice(symbol, 60_000_000_000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	level, err := NewPriceLevel(price)
-	if err != nil {
-		t.Fatalf("NewPriceLevel() error = %v", err)
-	}
-	if level == nil {
-		t.Fatal("NewPriceLevel() returned nil")
-	}
-	if level.price != price {
-		t.Error("PriceLevel has incorrect price")
-	}
-	if level.orders == nil {
-		t.Fatal("PriceLevel order queue is nil")
-	}
-	if level.orders.Len() != 0 {
-		t.Errorf("initial queue length = %d, want 0", level.orders.Len())
-	}
-}
+var priceLevelTestID int64 = 2000
 
-func TestNewPriceLevelRejectsInvalidPrice(t *testing.T) {
-	_, err := NewPriceLevel(domain.Price{})
-	if err == nil {
-		t.Fatal("NewPriceLevel() expected an error for invalid price")
-	}
-}
-
-func TestPriceLevelPrice(t *testing.T) {
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	quote, err := domain.NewAsset("USDT", "Tether", 6)
-	if err != nil {
-		t.Fatal(err)
-	}
-	symbol, err := domain.NewSymbol("BTC-USDT", base, quote, 1000, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	price, err := domain.NewPrice(symbol, 60_000_000_000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	level, err := NewPriceLevel(price)
-	if err != nil {
-		t.Fatalf("NewPriceLevel() error = %v", err)
-	}
-	if got := level.Price(); got != price {
-		t.Errorf("Price() = %v, want %v", got, price)
-	}
-}
-
-func TestPriceLevelOrderCount(t *testing.T) {
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	quote, err := domain.NewAsset("USDT", "Tether", 6)
-	if err != nil {
-		t.Fatal(err)
-	}
-	symbol, err := domain.NewSymbol("BTC-USDT", base, quote, 1000, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	price, err := domain.NewPrice(symbol, 60_000_000_000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	level, err := NewPriceLevel(price)
-	if err != nil {
-		t.Fatalf("NewPriceLevel() error = %v", err)
-	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
-	}
-}
-
-func TestPriceLevelIsEmpty(t *testing.T) {
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
-	if err != nil {
-		t.Fatal(err)
-	}
-	quote, err := domain.NewAsset("USDT", "Tether", 6)
-	if err != nil {
-		t.Fatal(err)
-	}
-	symbol, err := domain.NewSymbol("BTC-USDT", base, quote, 1000, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	price, err := domain.NewPrice(symbol, 60_000_000_000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	level, err := NewPriceLevel(price)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !level.IsEmpty() {
-		t.Error("new price level should be empty")
-	}
-}
+var priceLevelTestTime = time.Date(
+	2026, time.December, 9,
+	10, 30, 0, 0,
+	time.UTC,
+)
 
 func newPriceLevelTestData(t *testing.T) (domain.Symbol, domain.Price, *PriceLevel) {
 	t.Helper()
@@ -152,6 +43,39 @@ func newPriceLevelTestData(t *testing.T) (domain.Symbol, domain.Price, *PriceLev
 	return symbol, price, level
 }
 
+func newPriceLevelTestOrder(
+	t *testing.T,
+	symbol domain.Symbol,
+	price domain.Price,
+	side domain.OrderSide,
+	quantityUnits int64,
+) *domain.Order {
+	t.Helper()
+	id := atomic.AddInt64(&priceLevelTestID, 1)
+	quantity, err := domain.NewQuantity(symbol, quantityUnits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		domain.AccountID(1),
+		symbol,
+		side,
+		domain.OrderTypeLimit,
+		domain.TimeInForceGTC,
+		&price,
+		quantity,
+		false,
+		id,
+		priceLevelTestTime,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &order
+}
+
 func newOpenLimitOrder(
 	t *testing.T,
 	symbol domain.Symbol,
@@ -159,15 +83,38 @@ func newOpenLimitOrder(
 	side domain.OrderSide,
 ) *domain.Order {
 	t.Helper()
-	accountID, err := domain.NewAccountID()
-	if err != nil {
+	order := newPriceLevelTestOrder(t, symbol, price, side, 100)
+	if err := order.Open(); err != nil {
 		t.Fatal(err)
 	}
+	return order
+}
+
+func newPriceLevelTestMarketOrder(
+	t *testing.T,
+	symbol domain.Symbol,
+	side domain.OrderSide,
+) *domain.Order {
+	t.Helper()
+	id := atomic.AddInt64(&priceLevelTestID, 1)
 	quantity, err := domain.NewQuantity(symbol, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	order, err := domain.NewOrder(accountID, symbol, side, domain.OrderTypeLimit, &price, quantity)
+	order, err := domain.NewOrder(
+		domain.OrderID(id),
+		fmt.Sprintf("client-%d", id),
+		domain.AccountID(1),
+		symbol,
+		side,
+		domain.OrderTypeMarket,
+		domain.TimeInForceIOC,
+		nil,
+		quantity,
+		false,
+		id,
+		priceLevelTestTime,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +123,49 @@ func newOpenLimitOrder(
 	}
 	return &order
 }
+func TestNewPriceLevel(t *testing.T) {
+	_, price, level := newPriceLevelTestData(t)
+	if level == nil {
+		t.Fatal("NewPriceLevel() returned nil")
+	}
+	if level.Price() != price {
+		t.Error("PriceLevel has incorrect price")
+	}
+	if level.orders == nil {
+		t.Error("PriceLevel order queue is nil")
+	}
+	if level.OrderCount() != 0 {
+		t.Errorf("initial order count = %d, want 0", level.OrderCount())
+	}
+}
+
+func TestNewPriceLevelRejectsInvalidPrice(t *testing.T) {
+	_, err := NewPriceLevel(domain.Price{})
+	if err == nil {
+		t.Fatal("expected error for invalid price")
+	}
+}
+
+func TestPriceLevelPrice(t *testing.T) {
+	_, price, level := newPriceLevelTestData(t)
+	if got := level.Price(); got != price {
+		t.Errorf("Price() = %v, want %v", got, price)
+	}
+}
+
+func TestPriceLevelOrderCount(t *testing.T) {
+	_, _, level := newPriceLevelTestData(t)
+	if got := level.OrderCount(); got != 0 {
+		t.Errorf("OrderCount() = %d, want 0", got)
+	}
+}
+
+func TestPriceLevelIsEmpty(t *testing.T) {
+	_, _, level := newPriceLevelTestData(t)
+	if !level.IsEmpty() {
+		t.Error("new price level should be empty")
+	}
+}
 
 func TestPriceLevelAddOrder(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
@@ -183,11 +173,11 @@ func TestPriceLevelAddOrder(t *testing.T) {
 	if err := level.AddOrder(order); err != nil {
 		t.Fatalf("AddOrder() error = %v", err)
 	}
-	if got := level.OrderCount(); got != 1 {
-		t.Errorf("OrderCount() = %d, want 1", got)
+	if level.OrderCount() != 1 {
+		t.Errorf("OrderCount() = %d, want 1", level.OrderCount())
 	}
 	if level.IsEmpty() {
-		t.Error("price level should not be empty after adding an order")
+		t.Error("price level should not be empty")
 	}
 }
 
@@ -197,34 +187,20 @@ func TestPriceLevelAddOrderRejectsNil(t *testing.T) {
 	if !errors.Is(err, ErrNilOrder) {
 		t.Errorf("AddOrder(nil) error = %v, want %v", err, ErrNilOrder)
 	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
+	if !level.IsEmpty() {
+		t.Error("price level should remain empty")
 	}
 }
 
 func TestPriceLevelAddOrderRejectsMarketOrder(t *testing.T) {
 	symbol, _, level := newPriceLevelTestData(t)
-	accountID, err := domain.NewAccountID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	quantity, err := domain.NewQuantity(symbol, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order, err := domain.NewOrder(accountID, symbol, domain.OrderSideBuy, domain.OrderTypeMarket, nil, quantity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := order.Open(); err != nil {
-		t.Fatal(err)
-	}
-	err = level.AddOrder(&order)
+	order := newPriceLevelTestMarketOrder(t, symbol, domain.OrderSideBuy)
+	err := level.AddOrder(order)
 	if !errors.Is(err, ErrInvalidRestingOrder) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingOrder)
 	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
+	if !level.IsEmpty() {
+		t.Error("price level should remain empty")
 	}
 }
 
@@ -238,21 +214,26 @@ func TestPriceLevelAddOrderRejectsDifferentSymbol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	symbol, err := domain.NewSymbol("ETH-USDT", base, quote, 1000, 100)
+	otherSymbol, err := domain.NewSymbol("ETH-USDT", base, quote, 1000, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	price, err := domain.NewPrice(symbol, 60_000_000_000)
+	otherPrice, err := domain.NewPrice(otherSymbol, 60_000_000_000)
 	if err != nil {
 		t.Fatal(err)
 	}
-	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
+	order := newOpenLimitOrder(
+		t,
+		otherSymbol,
+		otherPrice,
+		domain.OrderSideBuy,
+	)
 	err = level.AddOrder(order)
 	if !errors.Is(err, ErrOrderSymbolMismatch) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrOrderSymbolMismatch)
 	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
+	if !level.IsEmpty() {
+		t.Error("price level should remain empty")
 	}
 }
 
@@ -262,7 +243,8 @@ func TestPriceLevelAddOrderRejectsDifferentPrice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	order := newOpenLimitOrder(t,
+	order := newOpenLimitOrder(
+		t,
 		symbol,
 		differentPrice,
 		domain.OrderSideBuy,
@@ -271,48 +253,38 @@ func TestPriceLevelAddOrderRejectsDifferentPrice(t *testing.T) {
 	if !errors.Is(err, ErrOrderPriceMismatch) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrOrderPriceMismatch)
 	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
+	if !level.IsEmpty() {
+		t.Error("price level should remain empty")
 	}
 }
 
 func TestPriceLevelAddOrderRejectsNewOrder(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
-	accountID, err := domain.NewAccountID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	quantity, err := domain.NewQuantity(symbol, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order, err := domain.NewOrder(accountID, symbol, domain.OrderSideBuy, domain.OrderTypeLimit, &price, quantity)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = level.AddOrder(&order)
+	order := newPriceLevelTestOrder(
+		t,
+		symbol,
+		price,
+		domain.OrderSideBuy,
+		100,
+	)
+	err := level.AddOrder(order)
 	if !errors.Is(err, ErrInvalidRestingStatus) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
 	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
+	if !level.IsEmpty() {
+		t.Error("price level should remain empty")
 	}
 }
 
 func TestPriceLevelAddPartiallyFilledOrder(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
-	accountID, err := domain.NewAccountID()
-	if err != nil {
-		t.Fatal(err)
-	}
-	quantity, err := domain.NewQuantity(symbol, 200)
-	if err != nil {
-		t.Fatal(err)
-	}
-	order, err := domain.NewOrder(accountID, symbol, domain.OrderSideBuy, domain.OrderTypeLimit, &price, quantity)
-	if err != nil {
-		t.Fatal(err)
-	}
+	order := newPriceLevelTestOrder(
+		t,
+		symbol,
+		price,
+		domain.OrderSideBuy,
+		200,
+	)
 	if err := order.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -324,16 +296,16 @@ func TestPriceLevelAddPartiallyFilledOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if order.Status() != domain.OrderStatusPartiallyFilled {
-		t.Fatalf("order status = %v, want PARTIALLY_FILLED", order.Status())
+		t.Fatalf("status = %v, want PARTIALLY_FILLED", order.Status())
 	}
-	if err := level.AddOrder(&order); err != nil {
+	if err := level.AddOrder(order); err != nil {
 		t.Fatalf("AddOrder() rejected partially filled order: %v", err)
 	}
-	if got := level.OrderCount(); got != 1 {
-		t.Errorf("OrderCount() = %d, want 1", got)
+	if level.OrderCount() != 1 {
+		t.Errorf("OrderCount() = %d, want 1", level.OrderCount())
 	}
-	if got := order.RemainingQuantity(); got != 100 {
-		t.Errorf("RemainingQuantity() = %d, want 100", got)
+	if order.RemainingQuantity() != 100 {
+		t.Errorf("RemainingQuantity() = %d, want 100", order.RemainingQuantity())
 	}
 }
 
@@ -341,14 +313,64 @@ func TestPriceLevelAddOrderRejectsDuplicate(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
 	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	if err := level.AddOrder(order); err != nil {
-		t.Fatalf("first AddOrder() error = %v", err)
+		t.Fatal(err)
 	}
 	err := level.AddOrder(order)
 	if !errors.Is(err, ErrDuplicateOrder) {
 		t.Errorf("second AddOrder() error = %v, want %v", err, ErrDuplicateOrder)
 	}
-	if got := level.OrderCount(); got != 1 {
-		t.Errorf("OrderCount() = %d, want 1", got)
+	if level.OrderCount() != 1 {
+		t.Errorf("OrderCount() = %d, want 1", level.OrderCount())
+	}
+}
+
+func TestPriceLevelAddOrderRejectsFilledOrder(t *testing.T) {
+	symbol, price, level := newPriceLevelTestData(t)
+	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
+	fill, err := domain.NewQuantity(symbol, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := order.ApplyFill(fill); err != nil {
+		t.Fatal(err)
+	}
+	if order.Status() != domain.OrderStatusFilled {
+		t.Fatalf("status = %v, want FILLED", order.Status())
+	}
+	err = level.AddOrder(order)
+	if !errors.Is(err, ErrInvalidRestingStatus) {
+		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
+	}
+	if !level.IsEmpty() {
+		t.Error("filled order should not be inserted")
+	}
+}
+
+func TestPriceLevelAddOrderRejectsCancelledOrder(t *testing.T) {
+	symbol, price, level := newPriceLevelTestData(t)
+	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
+	if err := order.Cancel(); err != nil {
+		t.Fatal(err)
+	}
+	err := level.AddOrder(order)
+	if !errors.Is(err, ErrInvalidRestingStatus) {
+		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
+	}
+	if !level.IsEmpty() {
+		t.Error("cancelled order should not be inserted")
+	}
+}
+
+func TestPriceLevelAddOrderRejectsCorruptExistingEntry(t *testing.T) {
+	symbol, price, level := newPriceLevelTestData(t)
+	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
+	level.orders.PushBack("not an order")
+	err := level.AddOrder(order)
+	if !errors.Is(err, ErrCorruptPriceLevelOrder) {
+		t.Errorf("AddOrder() error = %v, want %v", err, ErrCorruptPriceLevelOrder)
+	}
+	if level.OrderCount() != 1 {
+		t.Errorf("OrderCount() = %d, want 1", level.OrderCount())
 	}
 }
 
@@ -356,10 +378,10 @@ func TestPriceLevelFirstOrderEmpty(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
 	order, ok := level.FirstOrder()
 	if ok {
-		t.Error("FirstOrder() found an order in an empty price level")
+		t.Error("FirstOrder() found an order in an empty level")
 	}
 	if order != nil {
-		t.Error("FirstOrder() returned a non-nil order for an empty price level")
+		t.Error("FirstOrder() returned a non-nil order")
 	}
 }
 
@@ -374,10 +396,7 @@ func TestPriceLevelFirstOrder(t *testing.T) {
 		t.Fatal("FirstOrder() did not find the inserted order")
 	}
 	if first != order {
-		t.Error("FirstOrder() did not return the original order pointer")
-	}
-	if got := level.OrderCount(); got != 1 {
-		t.Errorf("OrderCount() = %d, want 1", got)
+		t.Error("FirstOrder() did not return the original order")
 	}
 }
 
@@ -391,16 +410,15 @@ func TestPriceLevelMaintainsFIFOOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-
 	first, ok := level.FirstOrder()
 	if !ok {
 		t.Fatal("FirstOrder() did not find an order")
 	}
 	if first != orderA {
-		t.Error("FirstOrder() did not return the earliest inserted order")
+		t.Error("earliest inserted order should be first")
 	}
-	if got := level.OrderCount(); got != 3 {
-		t.Errorf("OrderCount() = %d, want 3", got)
+	if level.OrderCount() != 3 {
+		t.Errorf("OrderCount() = %d, want 3", level.OrderCount())
 	}
 }
 
@@ -408,10 +426,10 @@ func TestPriceLevelRemoveFirstOrderEmpty(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
 	order, ok := level.RemoveFirstOrder()
 	if ok {
-		t.Error("RemoveFirstOrder() found an order in an empty price level")
+		t.Error("RemoveFirstOrder() found an order in an empty level")
 	}
 	if order != nil {
-		t.Error("RemoveFirstOrder() returned a non-nil order for an empty price level")
+		t.Error("RemoveFirstOrder() returned a non-nil order")
 	}
 	if !level.IsEmpty() {
 		t.Error("price level should remain empty")
@@ -433,18 +451,16 @@ func TestPriceLevelRemoveFirstOrder(t *testing.T) {
 		t.Fatal("RemoveFirstOrder() did not remove an order")
 	}
 	if removed != orderA {
-		t.Error("RemoveFirstOrder() did not return the earliest inserted order")
+		t.Error("RemoveFirstOrder() did not return the earliest order")
 	}
-	if got := level.OrderCount(); got != 2 {
-		t.Errorf("OrderCount() = %d, want 2", got)
+	if level.OrderCount() != 2 {
+		t.Errorf("OrderCount() = %d, want 2", level.OrderCount())
 	}
 	first, ok := level.FirstOrder()
-	if !ok {
-		t.Fatal("FirstOrder() did not find the next order")
+	if !ok || first != orderB {
+		t.Error("second order should become first after removal")
 	}
-	if first != orderB {
-		t.Error("second order should become the first order after removal")
-	}
+	_ = orderC
 }
 
 func TestPriceLevelRemoveFirstOrderPreservesRemainingOrders(t *testing.T) {
@@ -458,61 +474,15 @@ func TestPriceLevelRemoveFirstOrderPreservesRemainingOrders(t *testing.T) {
 		t.Fatal(err)
 	}
 	removed, ok := level.RemoveFirstOrder()
-	if !ok {
-		t.Fatal("RemoveFirstOrder() did not remove an order")
-	}
-	if removed != orderA {
-		t.Fatal("removed order is not orderA")
+	if !ok || removed != orderA {
+		t.Fatal("expected first order to be removed")
 	}
 	first, ok := level.FirstOrder()
-	if !ok {
-		t.Fatal("FirstOrder() did not find the remaining order")
+	if !ok || first != orderB {
+		t.Fatal("remaining order was not preserved")
 	}
-	if first != orderB {
-		t.Error("remaining order pointer was not preserved")
-	}
-	if got := first.Status(); got != domain.OrderStatusOpen {
-		t.Errorf("remaining order status = %v, want OPEN", got)
-	}
-}
-
-func TestPriceLevelAddOrderRejectsFilledOrder(t *testing.T) {
-	symbol, price, level := newPriceLevelTestData(t)
-	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
-	fill, err := domain.NewQuantity(symbol, 100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := order.ApplyFill(fill); err != nil {
-		t.Fatal(err)
-	}
-	if order.Status() != domain.OrderStatusFilled {
-		t.Fatalf("order status = %v, want FILLED", order.Status())
-	}
-	err = level.AddOrder(order)
-	if !errors.Is(err, ErrInvalidRestingStatus) {
-		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
-	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
-	}
-}
-
-func TestPriceLevelAddOrderRejectsCancelledOrder(t *testing.T) {
-	symbol, price, level := newPriceLevelTestData(t)
-	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
-	if err := order.Cancel(); err != nil {
-		t.Fatal(err)
-	}
-	if order.Status() != domain.OrderStatusCancelled {
-		t.Fatalf("order status = %v, want CANCELLED", order.Status())
-	}
-	err := level.AddOrder(order)
-	if !errors.Is(err, ErrInvalidRestingStatus) {
-		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
-	}
-	if got := level.OrderCount(); got != 0 {
-		t.Errorf("OrderCount() = %d, want 0", got)
+	if first.Status() != domain.OrderStatusOpen {
+		t.Errorf("remaining order status = %v, want OPEN", first.Status())
 	}
 }
 
@@ -528,7 +498,7 @@ func TestPriceLevelRemoveOrder(t *testing.T) {
 	}
 	removed, ok := level.RemoveOrder(second.ID())
 	if !ok {
-		t.Fatal("RemoveOrder() failed to remove the second order")
+		t.Fatal("RemoveOrder() failed to remove second order")
 	}
 	if removed != second {
 		t.Error("RemoveOrder() returned the wrong order")
@@ -542,7 +512,7 @@ func TestPriceLevelRemoveOrder(t *testing.T) {
 	}
 	removed, ok = level.RemoveOrder(third.ID())
 	if !ok || removed != third {
-		t.Error("RemoveOrder() failed to remove the third order")
+		t.Error("RemoveOrder() failed to remove third order")
 	}
 	next, ok = level.FirstOrder()
 	if !ok || next != first {
@@ -552,14 +522,59 @@ func TestPriceLevelRemoveOrder(t *testing.T) {
 
 func TestPriceLevelRemoveOrderNotFound(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
-	removed, ok := level.RemoveOrder(domain.OrderID{})
+	removed, ok := level.RemoveOrder(domain.OrderID(999999999))
 	if ok {
-		t.Error("RemoveOrder() should return false for a nonexistent order")
+		t.Error("RemoveOrder() should return false for nonexistent order")
 	}
 	if removed != nil {
-		t.Error("RemoveOrder() should return nil for a nonexistent order")
+		t.Error("RemoveOrder() should return nil for nonexistent order")
 	}
 	if !level.IsEmpty() {
 		t.Error("price level should remain empty")
+	}
+}
+
+func TestPriceLevelRemoveOrderRejectsInvalidID(t *testing.T) {
+	_, price, level := newPriceLevelTestData(t)
+	order := newOpenLimitOrder(
+		t,
+		price.Symbol(),
+		price,
+		domain.OrderSideBuy,
+	)
+	if err := level.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	removed, ok := level.RemoveOrder(domain.OrderID(0))
+	if ok || removed != nil {
+		t.Error("RemoveOrder() should reject invalid order ID")
+	}
+	if level.OrderCount() != 1 {
+		t.Error("invalid ID removal changed the price level")
+	}
+}
+
+func TestNilPriceLevelMethods(t *testing.T) {
+	var level *PriceLevel
+	if got := level.Price(); got != (domain.Price{}) {
+		t.Errorf("Price() on nil receiver = %v, want zero value", got)
+	}
+	if got := level.OrderCount(); got != 0 {
+		t.Errorf("OrderCount() on nil receiver = %d, want 0", got)
+	}
+	if !level.IsEmpty() {
+		t.Error("IsEmpty() on nil receiver should return true")
+	}
+	if err := level.AddOrder(nil); !errors.Is(err, ErrNilOrder) {
+		t.Errorf("AddOrder(nil) on nil receiver = %v, want %v", err, ErrNilOrder)
+	}
+	if order, ok := level.FirstOrder(); ok || order != nil {
+		t.Error("FirstOrder() on nil receiver should return (nil, false)")
+	}
+	if order, ok := level.RemoveFirstOrder(); ok || order != nil {
+		t.Error("RemoveFirstOrder() on nil receiver should return (nil, false)")
+	}
+	if order, ok := level.RemoveOrder(domain.OrderID(1)); ok || order != nil {
+		t.Error("RemoveOrder() on nil receiver should return (nil, false)")
 	}
 }

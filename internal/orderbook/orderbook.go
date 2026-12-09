@@ -41,19 +41,11 @@ type OrderSnapshot struct {
 }
 
 func NewOrderBook(symbol domain.Symbol) (*OrderBook, error) {
-	validSymbol, err := domain.NewSymbol(
-		symbol.Code(),
-		symbol.BaseAsset(),
-		symbol.QuoteAsset(),
-		symbol.TickSize(),
-		symbol.LotSize(),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("invalid order book symbol: %w", err)
+	if !symbol.IsValid() {
+		return nil, fmt.Errorf("invalid order book symbol")
 	}
-
 	return &OrderBook{
-		symbol:    validSymbol,
+		symbol:    symbol,
 		bids:      make([]*PriceLevel, 0),
 		asks:      make([]*PriceLevel, 0),
 		bidLevels: make(map[int64]*PriceLevel),
@@ -88,10 +80,79 @@ func (o *OrderBook) GetOrderSnapshot(id domain.OrderID) (OrderSnapshot, bool) {
 	}, true
 }
 
+func (o *OrderBook) validateOrder(
+	order *domain.Order,
+	expectedStatus domain.OrderStatus,
+) error {
+	if order == nil {
+		return ErrNilOrder
+	}
+	if _, exists := o.orders[order.ID()]; exists {
+		return ErrDuplicateOrder
+	}
+	if order.Symbol() != o.symbol {
+		return ErrOrderSymbolMismatch
+	}
+	if !order.Side().IsValid() {
+		return ErrInvalidOrderSide
+	}
+	if !order.Type().IsValid() {
+		return ErrInvalidOrderType
+	}
+	if order.Status() != expectedStatus {
+		if expectedStatus == domain.OrderStatusNew {
+			return ErrInvalidIncomingOrderStatus
+		}
+		return ErrInvalidRestingStatus
+	}
+	quantity, err := domain.NewQuantity(
+		order.Quantity().Symbol(),
+		order.Quantity().Units(),
+	)
+	if err != nil {
+		return err
+	}
+	if quantity.Symbol() != o.symbol {
+		return ErrOrderSymbolMismatch
+	}
+	switch order.Type() {
+	case domain.OrderTypeLimit:
+		price, exists := order.Price()
+		if !exists {
+			return ErrInvalidOrderType
+		}
+		validPrice, err := domain.NewPrice(
+			price.Symbol(),
+			price.Units(),
+		)
+		if err != nil {
+			return err
+		}
+		if validPrice.Symbol() != o.symbol {
+			return ErrOrderSymbolMismatch
+		}
+	case domain.OrderTypeMarket:
+		if _, exists := order.Price(); exists {
+			return ErrInvalidOrderType
+		}
+	default:
+		return ErrInvalidOrderType
+	}
+	return nil
+}
+
+func (o *OrderBook) ValidateIncomingOrder(order *domain.Order) error {
+	return o.validateOrder(order, domain.OrderStatusNew)
+}
+
 func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	order, exists := o.orders[id]
 	if !exists {
 		return ErrOrderNotFound
+	}
+	if order.Status() != domain.OrderStatusOpen &&
+		order.Status() != domain.OrderStatusPartiallyFilled {
+		return ErrInvalidRestingStatus
 	}
 	price, hasPrice := order.Price()
 	if !hasPrice {
@@ -108,10 +169,6 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	}
 	if level == nil {
 		return ErrOrderNotFound
-	}
-	if order.Status() != domain.OrderStatusOpen &&
-		order.Status() != domain.OrderStatusPartiallyFilled {
-		return ErrInvalidRestingStatus
 	}
 	removed, found := level.RemoveOrder(id)
 	if !found || removed != order {
@@ -184,72 +241,17 @@ func (o *OrderBook) BestAsk() (domain.Price, bool) {
 	return o.asks[0].Price(), true
 }
 
-func (o *OrderBook) ValidateIncomingOrder(order *domain.Order) error {
-	if order == nil {
-		return ErrNilOrder
-	}
-	if _, exists := o.orders[order.ID()]; exists {
-		return ErrDuplicateOrder
-	}
-	if order.Symbol() != o.symbol {
-		return ErrOrderSymbolMismatch
-	}
-	if !order.Side().IsValid() {
-		return ErrInvalidOrderSide
-	}
-	if !order.Type().IsValid() {
-		return ErrInvalidOrderType
-	}
-	if order.Status() != domain.OrderStatusNew {
-		return ErrInvalidIncomingOrderStatus
-	}
-	quantity, err := domain.NewQuantity(
-		order.Quantity().Symbol(),
-		order.Quantity().Units(),
-	)
-	if err != nil {
-		return err
-	}
-	if quantity.Symbol() != o.symbol {
-		return ErrOrderSymbolMismatch
-	}
-	switch order.Type() {
-	case domain.OrderTypeLimit:
-		price, exists := order.Price()
-		if !exists {
-			return ErrInvalidOrderType
-		}
-		validPrice, err := domain.NewPrice(
-			price.Symbol(),
-			price.Units(),
-		)
-		if err != nil {
-			return err
-		}
-		if validPrice.Symbol() != o.symbol {
-			return ErrOrderSymbolMismatch
-		}
-	case domain.OrderTypeMarket:
-		if _, exists := order.Price(); exists {
-			return ErrInvalidOrderType
-		}
-	}
-	return nil
-}
-
 func (o *OrderBook) AddOrder(order *domain.Order) error {
 	if order == nil {
 		return ErrNilOrder
 	}
-	if _, exists := o.orders[order.ID()]; exists {
-		return ErrDuplicateOrder
+	status := order.Status()
+	if status != domain.OrderStatusOpen &&
+		status != domain.OrderStatusPartiallyFilled {
+		return ErrInvalidRestingStatus
 	}
-	if order.Symbol() != o.symbol {
-		return ErrOrderSymbolMismatch
-	}
-	if order.Side() != domain.OrderSideBuy &&
-		order.Side() != domain.OrderSideSell {
-		return ErrInvalidOrderSide
+	if err := o.validateOrder(order, status); err != nil {
+		return err
 	}
 	if order.Type() != domain.OrderTypeLimit {
 		return ErrInvalidOrderType
@@ -257,10 +259,6 @@ func (o *OrderBook) AddOrder(order *domain.Order) error {
 	price, hasPrice := order.Price()
 	if !hasPrice {
 		return ErrInvalidOrderType
-	}
-	if order.Status() != domain.OrderStatusOpen &&
-		order.Status() != domain.OrderStatusPartiallyFilled {
-		return ErrInvalidRestingStatus
 	}
 	if order.Side() == domain.OrderSideBuy {
 		return o.addBid(order, price)
@@ -331,7 +329,6 @@ func (o *OrderBook) addAsk(
 		if err := level.AddOrder(order); err != nil {
 			return err
 		}
-
 		o.orders[order.ID()] = order
 		return nil
 	}
@@ -374,4 +371,71 @@ func (b *OrderBook) BestOpposingOrder(
 	default:
 		return nil, false
 	}
+}
+
+func (o *OrderBook) CanFullyFill(incoming *domain.Order) (bool, error) {
+	if o == nil {
+		return false, errors.New("order book is nil")
+	}
+	if incoming == nil {
+		return false, ErrNilOrder
+	}
+	if err := o.ValidateIncomingOrder(incoming); err != nil {
+		return false, err
+	}
+	remaining := incoming.RemainingQuantity()
+	if remaining <= 0 {
+		return false, nil
+	}
+	var opposingLevels []*PriceLevel
+	switch incoming.Side() {
+	case domain.OrderSideBuy:
+		opposingLevels = o.asks
+	case domain.OrderSideSell:
+		opposingLevels = o.bids
+	default:
+		return false, ErrInvalidOrderSide
+	}
+	for _, level := range opposingLevels {
+		if level == nil {
+			return false, errors.New("nil price level in order book")
+		}
+		levelPrice := level.Price()
+		if incoming.Type() == domain.OrderTypeLimit {
+			limitPrice, exists := incoming.Price()
+			if !exists {
+				return false, ErrInvalidOrderType
+			}
+			if incoming.Side() == domain.OrderSideBuy &&
+				levelPrice.Units() > limitPrice.Units() {
+				break
+			}
+			if incoming.Side() == domain.OrderSideSell &&
+				levelPrice.Units() < limitPrice.Units() {
+				break
+			}
+		}
+		for element := level.orders.Front(); element != nil; element = element.Next() {
+			maker, ok := element.Value.(*domain.Order)
+			if !ok || maker == nil {
+				return false, errors.New("invalid order stored in price level")
+			}
+			if maker.Status() != domain.OrderStatusOpen &&
+				maker.Status() != domain.OrderStatusPartiallyFilled {
+				return false, ErrInvalidRestingStatus
+			}
+			available := maker.RemainingQuantity()
+			if available <= 0 {
+				return false, ErrInvalidRestingStatus
+			}
+			if maker.AccountID() == incoming.AccountID() {
+				return false, nil
+			}
+			if available >= remaining {
+				return true, nil
+			}
+			remaining -= available
+		}
+	}
+	return false, nil
 }

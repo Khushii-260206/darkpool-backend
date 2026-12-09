@@ -9,12 +9,16 @@ import (
 )
 
 var (
-	ErrNilOrder             = errors.New("order is nil")
-	ErrInvalidRestingOrder  = errors.New("only limit orders can rest in the order book")
-	ErrOrderPriceMismatch   = errors.New("order price does not match price level")
-	ErrOrderSymbolMismatch  = errors.New("order symbol does not match price level")
-	ErrInvalidRestingStatus = errors.New("order must be open or partially filled")
-	ErrDuplicateOrder       = errors.New("order already exists in price level")
+	ErrNilOrder               = errors.New("order is nil")
+	ErrInvalidPriceLevel      = errors.New("price level is invalid")
+	ErrInvalidRestingOrder    = errors.New("only limit orders can rest in the order book")
+	ErrOrderPriceMismatch     = errors.New("order price does not match price level")
+	ErrOrderSymbolMismatch    = errors.New("order symbol does not match price level")
+	ErrInvalidRestingStatus   = errors.New("order must be open or partially filled")
+	ErrDuplicateOrder         = errors.New("order already exists in price level")
+	ErrInvalidRestingQty      = errors.New("resting order must have positive remaining quantity")
+	ErrInvalidRestingID       = errors.New("resting order has invalid ID")
+	ErrCorruptPriceLevelOrder = errors.New("invalid order stored in price level")
 )
 
 type PriceLevel struct {
@@ -37,20 +41,32 @@ func NewPriceLevel(price domain.Price) (*PriceLevel, error) {
 }
 
 func (p *PriceLevel) Price() domain.Price {
+	if p == nil {
+		return domain.Price{}
+	}
 	return p.price
 }
 
 func (p *PriceLevel) OrderCount() int {
+	if p == nil || p.orders == nil {
+		return 0
+	}
 	return p.orders.Len()
 }
 
 func (p *PriceLevel) IsEmpty() bool {
-	return p.orders.Len() == 0
+	return p.OrderCount() == 0
 }
 
 func (p *PriceLevel) AddOrder(order *domain.Order) error {
 	if order == nil {
 		return ErrNilOrder
+	}
+	if p == nil || p.orders == nil || !p.price.IsValid() {
+		return ErrInvalidPriceLevel
+	}
+	if !order.ID().IsValid() {
+		return ErrInvalidRestingID
 	}
 	if order.Type() != domain.OrderTypeLimit {
 		return ErrInvalidRestingOrder
@@ -70,10 +86,13 @@ func (p *PriceLevel) AddOrder(order *domain.Order) error {
 		status != domain.OrderStatusPartiallyFilled {
 		return ErrInvalidRestingStatus
 	}
+	if order.RemainingQuantity() <= 0 {
+		return ErrInvalidRestingQty
+	}
 	for element := p.orders.Front(); element != nil; element = element.Next() {
 		existingOrder, ok := element.Value.(*domain.Order)
-		if !ok {
-			return fmt.Errorf("invalid order type stored in price level")
+		if !ok || existingOrder == nil {
+			return ErrCorruptPriceLevelOrder
 		}
 		if existingOrder.ID() == order.ID() {
 			return ErrDuplicateOrder
@@ -84,24 +103,30 @@ func (p *PriceLevel) AddOrder(order *domain.Order) error {
 }
 
 func (p *PriceLevel) FirstOrder() (*domain.Order, bool) {
+	if p == nil || p.orders == nil {
+		return nil, false
+	}
 	element := p.orders.Front()
 	if element == nil {
 		return nil, false
 	}
 	order, ok := element.Value.(*domain.Order)
-	if !ok {
+	if !ok || order == nil {
 		return nil, false
 	}
 	return order, true
 }
 
 func (p *PriceLevel) RemoveFirstOrder() (*domain.Order, bool) {
+	if p == nil || p.orders == nil {
+		return nil, false
+	}
 	element := p.orders.Front()
 	if element == nil {
 		return nil, false
 	}
 	order, ok := element.Value.(*domain.Order)
-	if !ok {
+	if !ok || order == nil {
 		return nil, false
 	}
 	p.orders.Remove(element)
@@ -109,9 +134,12 @@ func (p *PriceLevel) RemoveFirstOrder() (*domain.Order, bool) {
 }
 
 func (p *PriceLevel) RemoveOrder(id domain.OrderID) (*domain.Order, bool) {
+	if p == nil || p.orders == nil || !id.IsValid() {
+		return nil, false
+	}
 	for element := p.orders.Front(); element != nil; element = element.Next() {
 		order, ok := element.Value.(*domain.Order)
-		if !ok {
+		if !ok || order == nil {
 			continue
 		}
 		if order.ID() == id {

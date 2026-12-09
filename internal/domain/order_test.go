@@ -2,7 +2,9 @@ package domain
 
 import (
 	"errors"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestOrderStatusCanTransitionTo(t *testing.T) {
@@ -18,16 +20,19 @@ func TestOrderStatusCanTransitionTo(t *testing.T) {
 		{"open to partially filled", OrderStatusOpen, OrderStatusPartiallyFilled, true},
 		{"open to filled", OrderStatusOpen, OrderStatusFilled, true},
 		{"open to cancelled", OrderStatusOpen, OrderStatusCancelled, true},
+		{"open to expired", OrderStatusOpen, OrderStatusExpired, true},
 		{"partially filled to filled", OrderStatusPartiallyFilled, OrderStatusFilled, true},
 		{"partially filled to cancelled", OrderStatusPartiallyFilled, OrderStatusCancelled, true},
+		{"partially filled to expired", OrderStatusPartiallyFilled, OrderStatusExpired, true},
 		{"partially filled to open", OrderStatusPartiallyFilled, OrderStatusOpen, false},
 		{"filled to cancelled", OrderStatusFilled, OrderStatusCancelled, false},
 		{"cancelled to open", OrderStatusCancelled, OrderStatusOpen, false},
 		{"rejected to open", OrderStatusRejected, OrderStatusOpen, false},
+		{"expired to open", OrderStatusExpired, OrderStatusOpen, false},
+		{"expired to cancelled", OrderStatusExpired, OrderStatusCancelled, false},
 		{"invalid current status", OrderStatus(0), OrderStatusOpen, false},
 		{"invalid next status", OrderStatusNew, OrderStatus(0), false},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := tt.from.CanTransitionTo(tt.to)
@@ -38,54 +43,31 @@ func TestOrderStatusCanTransitionTo(t *testing.T) {
 	}
 }
 
-func TestNewOrderID(t *testing.T) {
-	id, err := NewOrderID()
-	if err != nil {
-		t.Fatalf("NewOrderID() error = %v", err)
+func TestOrderID(t *testing.T) {
+	tests := []struct {
+		name string
+		id   OrderID
+		want bool
+	}{
+		{"positive ID", OrderID(123), true},
+		{"zero ID", OrderID(0), false},
+		{"negative ID", OrderID(-1), false},
 	}
-	if id == (OrderID{}) {
-		t.Fatal("NewOrderID() returned zero ID")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.id.IsValid(); got != tt.want {
+				t.Errorf("IsValid() = %v, want %v", got, tt.want)
+			}
+		})
 	}
-	if version := id[6] >> 4; version != 4 {
-		t.Errorf("UUID version = %d, want 4", version)
-	}
-	if variant := id[8] >> 6; variant != 2 {
-		t.Errorf("UUID variant bits = %b, want 10", variant)
-	}
-}
-
-func TestOrderIDString(t *testing.T) {
-	id := OrderID{
-		0x12, 0x34, 0x56, 0x78,
-		0x9a, 0xbc,
-		0xde, 0xf0,
-		0x12, 0x34,
-		0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0,
-	}
-	want := "12345678-9abc-def0-1234-56789abcdef0"
-	if got := id.String(); got != want {
-		t.Errorf("String() = %q, want %q", got, want)
-	}
-}
-
-func TestNewOrderIDUniqueness(t *testing.T) {
-	first, err := NewOrderID()
-	if err != nil {
-		t.Fatalf("first NewOrderID() error = %v", err)
-	}
-	second, err := NewOrderID()
-	if err != nil {
-		t.Fatalf("second NewOrderID() error = %v", err)
-	}
-	if first == second {
-		t.Fatal("generated duplicate OrderIDs")
+	if got := OrderID(123).String(); got != "123" {
+		t.Errorf("String() = %q, want %q", got, "123")
 	}
 }
 
 func newOrderTestData(t *testing.T) (AccountID, Symbol, Quantity, Price) {
 	t.Helper()
-	var accountID AccountID
-	accountID[0] = 1
+	accountID := AccountID(1)
 	base, err := NewAsset("BTC", "Bitcoin", 8)
 	if err != nil {
 		t.Fatal(err)
@@ -109,58 +91,109 @@ func newOrderTestData(t *testing.T) (AccountID, Symbol, Quantity, Price) {
 	return accountID, symbol, quantity, price
 }
 
+func newTestOrder(
+	t *testing.T,
+	accountID AccountID,
+	symbol Symbol,
+	side OrderSide,
+	orderType OrderType,
+	price *Price,
+	quantity Quantity,
+) Order {
+	t.Helper()
+	tif := TimeInForceGTC
+	if orderType == OrderTypeMarket {
+		tif = TimeInForceIOC
+	}
+	createdAt := time.Date(
+		2026, time.December, 1,
+		12, 0, 0, 0,
+		time.UTC,
+	)
+	order, err := NewOrder(
+		OrderID(1),
+		"client-"+t.Name(),
+		accountID,
+		symbol,
+		side,
+		orderType,
+		tif,
+		price,
+		quantity,
+		false,
+		1,
+		createdAt,
+	)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+	return order
+}
+
 func TestNewOrder(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
 	tests := []struct {
 		name      string
 		orderType OrderType
 		price     *Price
+		tif       TimeInForce
 	}{
 		{
 			name:      "valid limit order",
 			orderType: OrderTypeLimit,
 			price:     &price,
+			tif:       TimeInForceGTC,
 		},
 		{
 			name:      "valid market order",
 			orderType: OrderTypeMarket,
 			price:     nil,
+			tif:       TimeInForceIOC,
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			order, err := NewOrder(
+				OrderID(1),
+				"client-"+tt.name,
 				accountID,
 				symbol,
 				OrderSideBuy,
 				tt.orderType,
+				tt.tif,
 				tt.price,
 				quantity,
+				false,
+				1,
+				time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC),
 			)
 			if err != nil {
 				t.Fatalf("NewOrder() error = %v", err)
 			}
-			if order.id == (OrderID{}) {
-				t.Error("order ID is zero")
+			if !order.ID().IsValid() {
+				t.Error("order ID is invalid")
 			}
-			if order.accountID != accountID {
+			if order.AccountID() != accountID {
 				t.Error("account ID mismatch")
 			}
-			if order.status != OrderStatusNew {
-				t.Errorf("status = %v, want NEW", order.status)
+			if order.Status() != OrderStatusNew {
+				t.Errorf("status = %v, want NEW", order.Status())
 			}
-			if order.filledUnits != 0 {
-				t.Errorf("filledUnits = %d, want 0", order.filledUnits)
+			if order.FilledUnits() != 0 {
+				t.Errorf("FilledUnits() = %d, want 0", order.FilledUnits())
 			}
-			if order.createdAt.IsZero() {
+			if order.CreatedAt().IsZero() {
 				t.Error("createdAt is zero")
 			}
-			if order.orderType == OrderTypeLimit && order.price == nil {
-				t.Error("limit order has no price")
+			if order.Type() != tt.orderType {
+				t.Errorf("OrderType() = %v, want %v", order.Type(), tt.orderType)
 			}
-			if order.orderType == OrderTypeMarket && order.price != nil {
+			gotPrice, hasPrice := order.Price()
+			if tt.price == nil && hasPrice {
 				t.Error("market order unexpectedly has a price")
+			}
+			if tt.price != nil && (!hasPrice || gotPrice != *tt.price) {
+				t.Error("limit order price mismatch")
 			}
 		})
 	}
@@ -172,7 +205,13 @@ func TestNewOrderInvalidInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherSymbol, err := NewSymbol("ETH-USDT", otherBase, symbol.QuoteAsset(), 1000, 100)
+	otherSymbol, err := NewSymbol(
+		"ETH-USDT",
+		otherBase,
+		symbol.QuoteAsset(),
+		1000,
+		100,
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,126 +223,204 @@ func TestNewOrderInvalidInputs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	createdAt := time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name      string
+		id        OrderID
+		clientID  string
 		accountID AccountID
 		symbol    Symbol
 		side      OrderSide
 		orderType OrderType
+		tif       TimeInForce
 		price     *Price
 		quantity  Quantity
+		postOnly  bool
+		sequence  int64
+		createdAt time.Time
 		wantErr   error
 	}{
 		{
-			name:      "zero account ID",
-			accountID: AccountID{},
+			name:      "zero order ID",
+			id:        OrderID(0),
+			clientID:  "client-1",
+			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     &price,
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
+			wantErr:   ErrInvalidOrderID,
+		},
+		{
+			name:      "zero account ID",
+			id:        OrderID(1),
+			clientID:  "client-2",
+			accountID: AccountID(0),
+			symbol:    symbol,
+			side:      OrderSideBuy,
+			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
+			price:     &price,
+			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrInvalidOrderAccount,
 		},
 		{
 			name:      "invalid side",
+			id:        OrderID(1),
+			clientID:  "client-3",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSide(0),
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     &price,
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrInvalidOrderSide,
 		},
 		{
 			name:      "invalid order type",
+			id:        OrderID(1),
+			clientID:  "client-4",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderType(0),
+			tif:       TimeInForceGTC,
 			price:     &price,
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrInvalidOrderType,
 		},
 		{
 			name:      "limit order without price",
+			id:        OrderID(1),
+			clientID:  "client-5",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     nil,
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrLimitOrderPriceRequired,
 		},
 		{
 			name:      "market order with price",
+			id:        OrderID(1),
+			clientID:  "client-6",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderTypeMarket,
+			tif:       TimeInForceIOC,
 			price:     &price,
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrMarketOrderPriceNotAllowed,
 		},
 		{
 			name:      "quantity from another symbol",
+			id:        OrderID(1),
+			clientID:  "client-7",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     &price,
 			quantity:  otherQuantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrOrderQuantitySymbolMismatch,
 		},
 		{
 			name:      "invalid zero value quantity",
+			id:        OrderID(1),
+			clientID:  "client-8",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     &price,
 			quantity:  Quantity{},
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrInvalidOrderQuantity,
 		},
 		{
 			name:      "invalid zero value symbol",
+			id:        OrderID(1),
+			clientID:  "client-9",
 			accountID: accountID,
 			symbol:    Symbol{},
 			side:      OrderSideBuy,
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     &price,
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrInvalidOrderSymbol,
 		},
 		{
 			name:      "invalid zero value price",
+			id:        OrderID(1),
+			clientID:  "client-10",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     &Price{},
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrInvalidOrderPrice,
 		},
 		{
 			name:      "price from another symbol",
+			id:        OrderID(1),
+			clientID:  "client-11",
 			accountID: accountID,
 			symbol:    symbol,
 			side:      OrderSideBuy,
 			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
 			price:     &otherPrice,
 			quantity:  quantity,
+			sequence:  1,
+			createdAt: createdAt,
 			wantErr:   ErrOrderPriceSymbolMismatch,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := NewOrder(
+				tt.id,
+				tt.clientID,
 				tt.accountID,
 				tt.symbol,
 				tt.side,
 				tt.orderType,
+				tt.tif,
 				tt.price,
 				tt.quantity,
+				tt.postOnly,
+				tt.sequence,
+				tt.createdAt,
 			)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("NewOrder() error = %v, want %v", err, tt.wantErr)
@@ -314,7 +431,8 @@ func TestNewOrderInvalidInputs(t *testing.T) {
 
 func TestOrderRemainingQuantity(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	order, err := NewOrder(
+	order := newTestOrder(
+		t,
 		accountID,
 		symbol,
 		OrderSideBuy,
@@ -322,36 +440,20 @@ func TestOrderRemainingQuantity(t *testing.T) {
 		&price,
 		quantity,
 	)
-	if err != nil {
-		t.Fatalf("NewOrder() error = %v", err)
-	}
 	tests := []struct {
 		name        string
 		filledUnits int64
 		want        int64
 	}{
-		{
-			name:        "nothing filled",
-			filledUnits: 0,
-			want:        1000,
-		},
-		{
-			name:        "partially filled",
-			filledUnits: 400,
-			want:        600,
-		},
-		{
-			name:        "completely filled",
-			filledUnits: 1000,
-			want:        0,
-		},
+		{"nothing filled", 0, 1000},
+		{"partially filled", 400, 600},
+		{"completely filled", 1000, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			testOrder := order
 			testOrder.filledUnits = tt.filledUnits
-			got := testOrder.RemainingQuantity()
-			if got != tt.want {
+			if got := testOrder.RemainingQuantity(); got != tt.want {
 				t.Errorf("RemainingQuantity() = %d, want %d", got, tt.want)
 			}
 		})
@@ -360,7 +462,8 @@ func TestOrderRemainingQuantity(t *testing.T) {
 
 func TestOrderApplyFill(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	order, err := NewOrder(
+	order := newTestOrder(
+		t,
 		accountID,
 		symbol,
 		OrderSideBuy,
@@ -368,9 +471,6 @@ func TestOrderApplyFill(t *testing.T) {
 		&price,
 		quantity,
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if err := order.Open(); err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
@@ -381,22 +481,9 @@ func TestOrderApplyFill(t *testing.T) {
 		wantRemaining int64
 		wantStatus    OrderStatus
 	}{
-		{
-			name:          "partial fill",
-			fillUnits:     300,
-			wantFilled:    300,
-			wantRemaining: 700,
-			wantStatus:    OrderStatusPartiallyFilled,
-		},
-		{
-			name:          "complete fill",
-			fillUnits:     1000,
-			wantFilled:    1000,
-			wantRemaining: 0,
-			wantStatus:    OrderStatusFilled,
-		},
+		{"partial fill", 300, 300, 700, OrderStatusPartiallyFilled},
+		{"complete fill", 1000, 1000, 0, OrderStatusFilled},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			testOrder := order
@@ -407,17 +494,15 @@ func TestOrderApplyFill(t *testing.T) {
 			if err := testOrder.ApplyFill(fill); err != nil {
 				t.Fatalf("ApplyFill() error = %v", err)
 			}
-			if testOrder.filledUnits != tt.wantFilled {
-				t.Errorf("filledUnits = %d, want %d",
-					testOrder.filledUnits, tt.wantFilled)
+			if testOrder.FilledUnits() != tt.wantFilled {
+				t.Errorf("FilledUnits() = %d, want %d",
+					testOrder.FilledUnits(), tt.wantFilled)
 			}
 			if got := testOrder.RemainingQuantity(); got != tt.wantRemaining {
-				t.Errorf("RemainingQuantity() = %d, want %d",
-					got, tt.wantRemaining)
+				t.Errorf("RemainingQuantity() = %d, want %d", got, tt.wantRemaining)
 			}
-			if testOrder.status != tt.wantStatus {
-				t.Errorf("status = %v, want %v",
-					testOrder.status, tt.wantStatus)
+			if testOrder.Status() != tt.wantStatus {
+				t.Errorf("Status() = %v, want %v", testOrder.Status(), tt.wantStatus)
 			}
 		})
 	}
@@ -425,7 +510,8 @@ func TestOrderApplyFill(t *testing.T) {
 
 func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	order, err := NewOrder(
+	order := newTestOrder(
+		t,
 		accountID,
 		symbol,
 		OrderSideBuy,
@@ -433,9 +519,6 @@ func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 		&price,
 		quantity,
 	)
-	if err != nil {
-		t.Fatal(err)
-	}
 	otherBase, err := NewAsset("ETH", "Ethereum", 8)
 	if err != nil {
 		t.Fatal(err)
@@ -459,7 +542,7 @@ func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := order.Open(); err != nil {
-		t.Fatalf("Open() error = %v", err)
+		t.Fatal(err)
 	}
 	tests := []struct {
 		name    string
@@ -467,50 +550,33 @@ func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 		fill    Quantity
 		wantErr error
 	}{
+		{"zero value fill", order, Quantity{}, ErrInvalidOrderFill},
+		{"fill from another symbol", order, otherFill, ErrOrderFillSymbolMismatch},
+		{"fill exceeds remaining quantity", order, overfill, ErrOrderOverfill},
 		{
-			name:    "zero value fill",
-			order:   order,
-			fill:    Quantity{},
-			wantErr: ErrInvalidOrderFill,
+			"order is still new",
+			func() Order { o := order; o.status = OrderStatusNew; return o }(),
+			otherFill,
+			ErrOrderNotFillable,
 		},
 		{
-			name:    "fill from another symbol",
-			order:   order,
-			fill:    otherFill,
-			wantErr: ErrOrderFillSymbolMismatch,
-		},
-		{
-			name:    "fill exceeds remaining quantity",
-			order:   order,
-			fill:    overfill,
-			wantErr: ErrOrderOverfill,
-		},
-		{
-			name:    "order is still new",
-			order:   func() Order { o := order; o.status = OrderStatusNew; return o }(),
-			fill:    otherFill,
-			wantErr: ErrOrderNotFillable,
-		},
-		{
-			name:    "order is cancelled",
-			order:   func() Order { o := order; o.status = OrderStatusCancelled; return o }(),
-			fill:    otherFill,
-			wantErr: ErrOrderNotFillable,
+			"order is cancelled",
+			func() Order { o := order; o.status = OrderStatusCancelled; return o }(),
+			otherFill,
+			ErrOrderNotFillable,
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			before := tt.order
 			err := tt.order.ApplyFill(tt.fill)
 			if !errors.Is(err, tt.wantErr) {
-				t.Errorf("ApplyFill() error = %v, want %v",
-					err, tt.wantErr)
+				t.Errorf("ApplyFill() error = %v, want %v", err, tt.wantErr)
 			}
-			if tt.order.filledUnits != before.filledUnits {
-				t.Error("filledUnits changed after rejected fill")
+			if tt.order.FilledUnits() != before.FilledUnits() {
+				t.Error("filled units changed after rejected fill")
 			}
-			if tt.order.status != before.status {
+			if tt.order.Status() != before.Status() {
 				t.Error("status changed after rejected fill")
 			}
 		})
@@ -519,28 +585,18 @@ func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 
 func TestOrderCancelOpenOrder(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	order, err := NewOrder(
-		accountID,
-		symbol,
-		OrderSideBuy,
-		OrderTypeLimit,
-		&price,
-		quantity,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	order := newTestOrder(t, accountID, symbol, OrderSideBuy, OrderTypeLimit, &price, quantity)
 	if err := order.Open(); err != nil {
 		t.Fatalf("Open() error = %v", err)
 	}
 	if err := order.Cancel(); err != nil {
 		t.Fatalf("Cancel() error = %v", err)
 	}
-	if order.status != OrderStatusCancelled {
-		t.Errorf("status = %v, want CANCELLED", order.status)
+	if order.Status() != OrderStatusCancelled {
+		t.Errorf("Status() = %v, want CANCELLED", order.Status())
 	}
-	if order.filledUnits != 0 {
-		t.Errorf("filledUnits = %d, want 0", order.filledUnits)
+	if order.FilledUnits() != 0 {
+		t.Errorf("FilledUnits() = %d, want 0", order.FilledUnits())
 	}
 	if got := order.RemainingQuantity(); got != 1000 {
 		t.Errorf("RemainingQuantity() = %d, want 1000", got)
@@ -549,17 +605,7 @@ func TestOrderCancelOpenOrder(t *testing.T) {
 
 func TestOrderCancelPartiallyFilledOrder(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	order, err := NewOrder(
-		accountID,
-		symbol,
-		OrderSideBuy,
-		OrderTypeLimit,
-		&price,
-		quantity,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	order := newTestOrder(t, accountID, symbol, OrderSideBuy, OrderTypeLimit, &price, quantity)
 	if err := order.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -573,11 +619,11 @@ func TestOrderCancelPartiallyFilledOrder(t *testing.T) {
 	if err := order.Cancel(); err != nil {
 		t.Fatalf("Cancel() error = %v", err)
 	}
-	if order.status != OrderStatusCancelled {
-		t.Errorf("status = %v, want CANCELLED", order.status)
+	if order.Status() != OrderStatusCancelled {
+		t.Errorf("Status() = %v, want CANCELLED", order.Status())
 	}
-	if order.filledUnits != 400 {
-		t.Errorf("filledUnits = %d, want 400", order.filledUnits)
+	if order.FilledUnits() != 400 {
+		t.Errorf("FilledUnits() = %d, want 400", order.FilledUnits())
 	}
 	if got := order.RemainingQuantity(); got != 600 {
 		t.Errorf("RemainingQuantity() = %d, want 600", got)
@@ -586,17 +632,7 @@ func TestOrderCancelPartiallyFilledOrder(t *testing.T) {
 
 func TestOrderCancelRejectsInvalidStates(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	order, err := NewOrder(
-		accountID,
-		symbol,
-		OrderSideBuy,
-		OrderTypeLimit,
-		&price,
-		quantity,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	order := newTestOrder(t, accountID, symbol, OrderSideBuy, OrderTypeLimit, &price, quantity)
 	tests := []struct {
 		name   string
 		status OrderStatus
@@ -605,25 +641,24 @@ func TestOrderCancelRejectsInvalidStates(t *testing.T) {
 		{"filled order", OrderStatusFilled},
 		{"already cancelled order", OrderStatusCancelled},
 		{"rejected order", OrderStatusRejected},
+		{"expired order", OrderStatusExpired},
 		{"invalid status", OrderStatus(0)},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			testOrder := order
 			testOrder.status = tt.status
-			beforeFilled := testOrder.filledUnits
-			beforeStatus := testOrder.status
+			beforeFilled := testOrder.FilledUnits()
+			beforeStatus := testOrder.Status()
 			err := testOrder.Cancel()
 			if !errors.Is(err, ErrOrderNotCancellable) {
-				t.Errorf("Cancel() error = %v, want %v",
-					err, ErrOrderNotCancellable)
+				t.Errorf("Cancel() error = %v, want %v", err, ErrOrderNotCancellable)
 			}
-			if testOrder.status != beforeStatus {
+			if testOrder.Status() != beforeStatus {
 				t.Error("status changed after rejected cancellation")
 			}
-			if testOrder.filledUnits != beforeFilled {
-				t.Error("filledUnits changed after rejected cancellation")
+			if testOrder.FilledUnits() != beforeFilled {
+				t.Error("filled units changed after rejected cancellation")
 			}
 		})
 	}
@@ -632,17 +667,7 @@ func TestOrderCancelRejectsInvalidStates(t *testing.T) {
 func TestOrderOpenAndReject(t *testing.T) {
 	t.Run("opens a new order", func(t *testing.T) {
 		accountID, symbol, quantity, price := newOrderTestData(t)
-		order, err := NewOrder(
-			accountID,
-			symbol,
-			OrderSideBuy,
-			OrderTypeLimit,
-			&price,
-			quantity,
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
+		order := newTestOrder(t, accountID, symbol, OrderSideBuy, OrderTypeLimit, &price, quantity)
 		if err := order.Open(); err != nil {
 			t.Fatalf("Open() error = %v", err)
 		}
@@ -650,24 +675,13 @@ func TestOrderOpenAndReject(t *testing.T) {
 			t.Errorf("Status() = %v, want OPEN", order.Status())
 		}
 		if err := order.Open(); !errors.Is(err, ErrInvalidOrderTransition) {
-			t.Errorf("second Open() error = %v, want %v",
-				err, ErrInvalidOrderTransition)
+			t.Errorf("second Open() error = %v, want %v", err, ErrInvalidOrderTransition)
 		}
 	})
 
 	t.Run("rejects a new order", func(t *testing.T) {
 		accountID, symbol, quantity, price := newOrderTestData(t)
-		order, err := NewOrder(
-			accountID,
-			symbol,
-			OrderSideBuy,
-			OrderTypeLimit,
-			&price,
-			quantity,
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
+		order := newTestOrder(t, accountID, symbol, OrderSideBuy, OrderTypeLimit, &price, quantity)
 		if err := order.Reject(); err != nil {
 			t.Fatalf("Reject() error = %v", err)
 		}
@@ -675,25 +689,31 @@ func TestOrderOpenAndReject(t *testing.T) {
 			t.Errorf("Status() = %v, want REJECTED", order.Status())
 		}
 		if err := order.Open(); !errors.Is(err, ErrInvalidOrderTransition) {
-			t.Errorf("Open() after rejection error = %v, want %v",
-				err, ErrInvalidOrderTransition)
+			t.Errorf("Open() after rejection error = %v, want %v", err, ErrInvalidOrderTransition)
 		}
 	})
 }
 
+func TestOrderExpire(t *testing.T) {
+	accountID, symbol, quantity, price := newOrderTestData(t)
+	order := newTestOrder(t, accountID, symbol, OrderSideBuy, OrderTypeLimit, &price, quantity)
+	if err := order.Open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := order.Expire(); err != nil {
+		t.Fatalf("Expire() error = %v", err)
+	}
+	if order.Status() != OrderStatusExpired {
+		t.Errorf("Status() = %v, want EXPIRED", order.Status())
+	}
+	if err := order.Cancel(); !errors.Is(err, ErrOrderNotCancellable) {
+		t.Errorf("Cancel() after expiry error = %v, want %v", err, ErrOrderNotCancellable)
+	}
+}
+
 func TestOrderGetters(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	order, err := NewOrder(
-		accountID,
-		symbol,
-		OrderSideBuy,
-		OrderTypeLimit,
-		&price,
-		quantity,
-	)
-	if err != nil {
-		t.Fatalf("NewOrder() error = %v", err)
-	}
+	order := newTestOrder(t, accountID, symbol, OrderSideBuy, OrderTypeLimit, &price, quantity)
 	if order.AccountID() != accountID {
 		t.Error("AccountID() returned incorrect value")
 	}
@@ -704,7 +724,7 @@ func TestOrderGetters(t *testing.T) {
 		t.Error("Side() returned incorrect value")
 	}
 	if order.Type() != OrderTypeLimit {
-		t.Error("Type() returned incorrect value")
+		t.Error("OrderType() returned incorrect value")
 	}
 	gotPrice, ok := order.Price()
 	if !ok || gotPrice != price {
@@ -722,7 +742,187 @@ func TestOrderGetters(t *testing.T) {
 	if order.CreatedAt().IsZero() {
 		t.Error("CreatedAt() should not be zero")
 	}
-	if order.ID() == (OrderID{}) {
-		t.Error("ID() should not return a zero OrderID")
+	if !order.ID().IsValid() {
+		t.Error("ID() should return a valid OrderID")
+	}
+	if order.ClientOrderID() == "" {
+		t.Error("ClientOrderID() should not be empty")
+	}
+	if order.TimeInForce() != TimeInForceGTC {
+		t.Error("TimeInForce() should be GTC")
+	}
+	if order.PostOnly() {
+		t.Error("PostOnly() should initially be false")
+	}
+	if order.SequenceCreated() != 1 {
+		t.Errorf("SequenceCreated() = %d, want 1", order.SequenceCreated())
+	}
+}
+
+func TestNewOrderAdditionalValidation(t *testing.T) {
+	accountID, symbol, quantity, price := newOrderTestData(t)
+	createdAt := time.Date(
+		2026, time.December, 1,
+		12, 0, 0, 0,
+		time.UTC,
+	)
+	tests := []struct {
+		name      string
+		clientID  string
+		orderType OrderType
+		tif       TimeInForce
+		postOnly  bool
+		wantErr   error
+	}{
+		{
+			name:      "empty client order ID",
+			clientID:  "   ",
+			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
+			wantErr:   ErrInvalidClientOrderID,
+		},
+		{
+			name:      "client order ID exceeds maximum length",
+			clientID:  strings.Repeat("a", MaxClientOrderIDLength+1),
+			orderType: OrderTypeLimit,
+			tif:       TimeInForceGTC,
+			wantErr:   ErrClientOrderIDTooLong,
+		},
+		{
+			name:      "market order with GTC",
+			clientID:  "client-market-gtc",
+			orderType: OrderTypeMarket,
+			tif:       TimeInForceGTC,
+			wantErr:   ErrMarketOrderRequiresIOC,
+		},
+		{
+			name:      "market order with FOK",
+			clientID:  "client-market-fok",
+			orderType: OrderTypeMarket,
+			tif:       TimeInForceFOK,
+		},
+		{
+			name:      "post-only market order",
+			clientID:  "client-post-only",
+			orderType: OrderTypeMarket,
+			tif:       TimeInForceIOC,
+			postOnly:  true,
+			wantErr:   ErrPostOnlyRequiresLimit,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var orderPrice *Price
+			if tt.orderType == OrderTypeLimit {
+				orderPrice = &price
+			}
+			_, err := NewOrder(
+				OrderID(1),
+				tt.clientID,
+				accountID,
+				symbol,
+				OrderSideBuy,
+				tt.orderType,
+				tt.tif,
+				orderPrice,
+				quantity,
+				tt.postOnly,
+				1,
+				createdAt,
+			)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("expected error %v, got %v", tt.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("expected no error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestNewOrderPreservesSymbolConfiguration(t *testing.T) {
+	btc, err := NewAsset("BTC", "Bitcoin", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	usdt, err := NewAsset("USDT", "Tether", 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	symbol, err := NewSymbolWithConfig(
+		"BTC-USDT",
+		btc,
+		usdt,
+		1_000,
+		100,
+		SymbolConfig{
+			MinQuantity:  100,
+			MaxQuantity:  10_000,
+			PriceBandBPS: 500,
+			Status:       SymbolStatusTrading,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantity, err := NewQuantity(symbol, 1_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	price, err := NewPrice(symbol, 60_000_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := NewOrder(
+		1,
+		"configuration-test",
+		1,
+		symbol,
+		OrderSideBuy,
+		OrderTypeLimit,
+		TimeInForceGTC,
+		&price,
+		quantity,
+		false,
+		1,
+		time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC),
+	)
+	if err != nil {
+		t.Fatalf("NewOrder() error = %v", err)
+	}
+	if order.Symbol() != symbol {
+		t.Error("order did not preserve the original symbol configuration")
+	}
+	if order.Quantity().Symbol() != symbol {
+		t.Error("order quantity did not preserve the original symbol")
+	}
+	gotPrice, ok := order.Price()
+	if !ok {
+		t.Fatal("expected limit order to have a price")
+	}
+	if gotPrice.Symbol() != symbol {
+		t.Error("order price did not preserve the original symbol")
+	}
+}
+
+func TestOrderMutationMethodsHandleNilReceiver(t *testing.T) {
+	var order *Order
+	if err := order.Open(); !errors.Is(err, ErrInvalidOrderTransition) {
+		t.Errorf("Open() error = %v, want %v", err, ErrInvalidOrderTransition)
+	}
+	if err := order.Reject(); !errors.Is(err, ErrInvalidOrderTransition) {
+		t.Errorf("Reject() error = %v, want %v", err, ErrInvalidOrderTransition)
+	}
+	if err := order.Expire(); !errors.Is(err, ErrInvalidOrderTransition) {
+		t.Errorf("Expire() error = %v, want %v", err, ErrInvalidOrderTransition)
+	}
+	if err := order.Cancel(); !errors.Is(err, ErrOrderNotCancellable) {
+		t.Errorf("Cancel() error = %v, want %v", err, ErrOrderNotCancellable)
+	}
+	if err := order.ApplyFill(Quantity{}); !errors.Is(err, ErrOrderNotFillable) {
+		t.Errorf("ApplyFill() error = %v, want %v", err, ErrOrderNotFillable)
 	}
 }

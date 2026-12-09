@@ -1,27 +1,36 @@
 package domain
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"time"
 )
 
-type AccountID [16]byte
+type AccountID int64
 
-func NewAccountID() (AccountID, error) {
-	var id AccountID
-	_, err := rand.Read(id[:])
-	if err != nil {
-		return AccountID{}, fmt.Errorf("generate account ID: %w", err)
-	}
-	id[6] = (id[6] & 0x0f) | 0x40
-	id[8] = (id[8] & 0x3f) | 0x80
-	return id, nil
+func (id AccountID) IsValid() bool {
+	return id > 0
 }
 
 func (id AccountID) String() string {
-	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", id[0:4], id[4:6], id[6:8], id[8:10], id[10:16])
+	return fmt.Sprintf("%d", id)
+}
+
+type AccountType string
+
+const (
+	AccountTypeUser  AccountType = "user"
+	AccountTypeFee   AccountType = "fee"
+	AccountTypeWorld AccountType = "world"
+)
+
+func (t AccountType) IsValid() bool {
+	switch t {
+	case AccountTypeUser, AccountTypeFee, AccountTypeWorld:
+		return true
+	default:
+		return false
+	}
 }
 
 type AccountStatus string
@@ -42,31 +51,80 @@ func (s AccountStatus) IsValid() bool {
 }
 
 var (
+	ErrInvalidAccountID        = errors.New("account ID must be positive")
+	ErrInvalidAccountType      = errors.New("account type is invalid")
+	ErrInvalidAccountStatus    = errors.New("account status is invalid")
+	ErrInvalidAccountTimestamp = errors.New("account creation timestamp is invalid")
 	ErrAccountAlreadySuspended = errors.New("account is already suspended")
 	ErrAccountAlreadyActive    = errors.New("account is already active")
 	ErrAccountClosed           = errors.New("account is closed")
 )
 
 type Account struct {
-	id        AccountID
-	status    AccountStatus
-	createdAt time.Time
+	id          AccountID
+	accountType AccountType
+	status      AccountStatus
+	createdAt   time.Time
 }
 
-func NewAccount() (Account, error) {
-	id, err := NewAccountID()
-	if err != nil {
-		return Account{}, fmt.Errorf("create account: %w", err)
+func NewAccount(id AccountID) (Account, error) {
+	return NewAccountAt(id, time.Now().UTC())
+}
+
+func NewAccountAt(id AccountID, createdAt time.Time) (Account, error) {
+	return NewAccountWithTypeAt(
+		id,
+		AccountTypeUser,
+		createdAt,
+	)
+}
+
+func NewAccountWithType(
+	id AccountID,
+	accountType AccountType,
+) (Account, error) {
+	return NewAccountWithTypeAt(
+		id,
+		accountType,
+		time.Now().UTC(),
+	)
+}
+
+func NewAccountWithTypeAt(
+	id AccountID,
+	accountType AccountType,
+	createdAt time.Time,
+) (Account, error) {
+	if !id.IsValid() {
+		return Account{}, ErrInvalidAccountID
+	}
+	if !accountType.IsValid() {
+		return Account{}, ErrInvalidAccountType
+	}
+	if createdAt.IsZero() {
+		return Account{}, ErrInvalidAccountTimestamp
 	}
 	return Account{
-		id:        id,
-		status:    AccountStatusActive,
-		createdAt: time.Now().UTC(),
+		id:          id,
+		accountType: accountType,
+		status:      AccountStatusActive,
+		createdAt:   createdAt.UTC(),
 	}, nil
+}
+
+func (a Account) IsValid() bool {
+	return a.id.IsValid() &&
+		a.accountType.IsValid() &&
+		a.status.IsValid() &&
+		!a.createdAt.IsZero()
 }
 
 func (a Account) ID() AccountID {
 	return a.id
+}
+
+func (a Account) Type() AccountType {
+	return a.accountType
 }
 
 func (a Account) Status() AccountStatus {
@@ -78,6 +136,9 @@ func (a Account) CreatedAt() time.Time {
 }
 
 func (a *Account) Suspend() error {
+	if a == nil {
+		return ErrInvalidAccountStatus
+	}
 	switch a.status {
 	case AccountStatusActive:
 		a.status = AccountStatusSuspended
@@ -87,11 +148,14 @@ func (a *Account) Suspend() error {
 	case AccountStatusClosed:
 		return ErrAccountClosed
 	default:
-		return fmt.Errorf("invalid account status: %q", a.status)
+		return fmt.Errorf("%w: %q", ErrInvalidAccountStatus, a.status)
 	}
 }
 
 func (a *Account) Reactivate() error {
+	if a == nil {
+		return ErrInvalidAccountStatus
+	}
 	switch a.status {
 	case AccountStatusSuspended:
 		a.status = AccountStatusActive
@@ -101,11 +165,14 @@ func (a *Account) Reactivate() error {
 	case AccountStatusClosed:
 		return ErrAccountClosed
 	default:
-		return fmt.Errorf("invalid account status: %q", a.status)
+		return fmt.Errorf("%w: %q", ErrInvalidAccountStatus, a.status)
 	}
 }
 
 func (a *Account) Close() error {
+	if a == nil {
+		return ErrInvalidAccountStatus
+	}
 	switch a.status {
 	case AccountStatusActive, AccountStatusSuspended:
 		a.status = AccountStatusClosed
@@ -113,6 +180,6 @@ func (a *Account) Close() error {
 	case AccountStatusClosed:
 		return ErrAccountClosed
 	default:
-		return fmt.Errorf("invalid account status: %q", a.status)
+		return fmt.Errorf("%w: %q", ErrInvalidAccountStatus, a.status)
 	}
 }

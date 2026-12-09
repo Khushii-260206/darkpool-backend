@@ -3,13 +3,22 @@ package domain
 import (
 	"errors"
 	"strings"
+	"unicode/utf8"
 )
 
 var (
 	ErrEmptyAssetCode        = errors.New("asset code cannot be empty")
 	ErrInvalidAssetCode      = errors.New("asset code must contain only uppercase ASCII letters and digits")
+	ErrAssetCodeTooLong      = errors.New("asset code cannot exceed 16 characters")
 	ErrEmptyAssetName        = errors.New("asset name cannot be empty")
+	ErrAssetNameTooLong      = errors.New("asset name cannot exceed 64 characters")
 	ErrInvalidAssetPrecision = errors.New("asset precision must be between 0 and 18")
+)
+
+const (
+	MaxAssetCodeLength = 16
+	MaxAssetNameLength = 64
+	MaxAssetPrecision  = 18
 )
 
 type Asset struct {
@@ -27,10 +36,16 @@ func NewAsset(code, name string, precision uint8) (Asset, error) {
 	if !isValidAssetCode(code) {
 		return Asset{}, ErrInvalidAssetCode
 	}
+	if len(code) > MaxAssetCodeLength {
+		return Asset{}, ErrAssetCodeTooLong
+	}
 	if name == "" {
 		return Asset{}, ErrEmptyAssetName
 	}
-	if precision > 18 {
+	if utf8.RuneCountInString(name) > MaxAssetNameLength {
+		return Asset{}, ErrAssetNameTooLong
+	}
+	if precision > MaxAssetPrecision {
 		return Asset{}, ErrInvalidAssetPrecision
 	}
 	return Asset{
@@ -41,6 +56,9 @@ func NewAsset(code, name string, precision uint8) (Asset, error) {
 }
 
 func isValidAssetCode(code string) bool {
+	if code == "" {
+		return false
+	}
 	for _, ch := range code {
 		if !((ch >= 'A' && ch <= 'Z') ||
 			(ch >= '0' && ch <= '9')) {
@@ -48,6 +66,16 @@ func isValidAssetCode(code string) bool {
 		}
 	}
 	return true
+}
+
+func (a Asset) IsValid() bool {
+	return a.code != "" &&
+		len(a.code) <= MaxAssetCodeLength &&
+		isValidAssetCode(a.code) &&
+		a.name != "" &&
+		a.name == strings.TrimSpace(a.name) &&
+		utf8.RuneCountInString(a.name) <= MaxAssetNameLength &&
+		a.precision <= MaxAssetPrecision
 }
 
 func (a Asset) Code() string {

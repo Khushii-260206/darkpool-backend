@@ -1,33 +1,19 @@
 package domain
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"time"
 )
 
-type TradeID [16]byte
+type TradeID int64
 
-func NewTradeID() (TradeID, error) {
-	var id TradeID
-	if _, err := rand.Read(id[:]); err != nil {
-		return TradeID{}, fmt.Errorf("generate trade ID: %w", err)
-	}
-	id[6] = (id[6] & 0x0f) | 0x40
-	id[8] = (id[8] & 0x3f) | 0x80
-	return id, nil
+func (id TradeID) IsValid() bool {
+	return id > 0
 }
 
 func (id TradeID) String() string {
-	return fmt.Sprintf(
-		"%x-%x-%x-%x-%x",
-		id[0:4],
-		id[4:6],
-		id[6:8],
-		id[8:10],
-		id[10:16],
-	)
+	return fmt.Sprintf("%d", id)
 }
 
 type Trade struct {
@@ -37,12 +23,18 @@ type Trade struct {
 	makerAccountID AccountID
 	takerOrderID   OrderID
 	takerAccountID AccountID
+	takerSide      OrderSide
 	price          Price
 	quantity       Quantity
+	takerFee       int64
+	makerFee       int64
+	sequence       int64
+	tradeIndex     int64
 	executedAt     time.Time
 }
 
 var (
+	ErrInvalidTradeID              = errors.New("trade ID is invalid")
 	ErrInvalidTradeSymbol          = errors.New("trade symbol is invalid")
 	ErrInvalidTradeMakerOrder      = errors.New("trade maker order ID is invalid")
 	ErrInvalidTradeTakerOrder      = errors.New("trade taker order ID is invalid")
@@ -50,77 +42,101 @@ var (
 	ErrInvalidTradeMakerAccount    = errors.New("trade maker account ID is invalid")
 	ErrInvalidTradeTakerAccount    = errors.New("trade taker account ID is invalid")
 	ErrSameTradeAccounts           = errors.New("trade maker and taker accounts must be different")
+	ErrInvalidTradeSide            = errors.New("trade taker side is invalid")
 	ErrInvalidTradePrice           = errors.New("trade price is invalid")
 	ErrTradePriceSymbolMismatch    = errors.New("trade price symbol does not match trade symbol")
 	ErrInvalidTradeQuantity        = errors.New("trade quantity is invalid")
 	ErrTradeQuantitySymbolMismatch = errors.New("trade quantity symbol does not match trade symbol")
+	ErrInvalidTradeSequence        = errors.New("trade sequence is invalid")
+	ErrInvalidTradeIndex           = errors.New("trade index is invalid")
+	ErrInvalidTradeFee             = errors.New("trade fee is invalid")
+	ErrInvalidTradeTimestamp       = errors.New("trade timestamp is invalid")
 )
 
 func NewTrade(
+	id TradeID,
 	symbol Symbol,
 	makerOrderID OrderID,
 	makerAccountID AccountID,
 	takerOrderID OrderID,
 	takerAccountID AccountID,
+	takerSide OrderSide,
 	price Price,
 	quantity Quantity,
+	takerFee int64,
+	makerFee int64,
+	sequence int64,
+	tradeIndex int64,
+	executedAt time.Time,
 ) (Trade, error) {
-	validSymbol, err := NewSymbol(
-		symbol.Code(),
-		symbol.BaseAsset(),
-		symbol.QuoteAsset(),
-		symbol.TickSize(),
-		symbol.LotSize(),
-	)
-	if err != nil {
+	if !id.IsValid() {
+		return Trade{}, ErrInvalidTradeID
+	}
+	if !symbol.IsValid() {
 		return Trade{}, ErrInvalidTradeSymbol
 	}
-	if makerOrderID == (OrderID{}) {
+	if !makerOrderID.IsValid() {
 		return Trade{}, ErrInvalidTradeMakerOrder
 	}
-	if takerOrderID == (OrderID{}) {
+	if !takerOrderID.IsValid() {
 		return Trade{}, ErrInvalidTradeTakerOrder
 	}
 	if makerOrderID == takerOrderID {
 		return Trade{}, ErrSameTradeOrders
 	}
-	if makerAccountID == (AccountID{}) {
+	if !makerAccountID.IsValid() {
 		return Trade{}, ErrInvalidTradeMakerAccount
 	}
-	if takerAccountID == (AccountID{}) {
+	if !takerAccountID.IsValid() {
 		return Trade{}, ErrInvalidTradeTakerAccount
 	}
 	if makerAccountID == takerAccountID {
 		return Trade{}, ErrSameTradeAccounts
 	}
+	if !takerSide.IsValid() {
+		return Trade{}, ErrInvalidTradeSide
+	}
 	validPrice, err := NewPrice(price.Symbol(), price.Units())
 	if err != nil {
 		return Trade{}, ErrInvalidTradePrice
 	}
-	if validPrice.Symbol() != validSymbol {
+	if validPrice.Symbol() != symbol {
 		return Trade{}, ErrTradePriceSymbolMismatch
 	}
 	validQuantity, err := NewQuantity(quantity.Symbol(), quantity.Units())
 	if err != nil {
 		return Trade{}, ErrInvalidTradeQuantity
 	}
-	if validQuantity.Symbol() != validSymbol {
+	if validQuantity.Symbol() != symbol {
 		return Trade{}, ErrTradeQuantitySymbolMismatch
 	}
-	id, err := NewTradeID()
-	if err != nil {
-		return Trade{}, fmt.Errorf("create trade ID: %w", err)
+	if sequence <= 0 {
+		return Trade{}, ErrInvalidTradeSequence
+	}
+	if tradeIndex < 0 {
+		return Trade{}, ErrInvalidTradeIndex
+	}
+	if takerFee < 0 || makerFee < 0 {
+		return Trade{}, ErrInvalidTradeFee
+	}
+	if executedAt.IsZero() {
+		return Trade{}, ErrInvalidTradeTimestamp
 	}
 	return Trade{
 		id:             id,
-		symbol:         validSymbol,
+		symbol:         symbol,
 		makerOrderID:   makerOrderID,
 		makerAccountID: makerAccountID,
 		takerOrderID:   takerOrderID,
 		takerAccountID: takerAccountID,
+		takerSide:      takerSide,
 		price:          validPrice,
 		quantity:       validQuantity,
-		executedAt:     time.Now().UTC(),
+		takerFee:       takerFee,
+		makerFee:       makerFee,
+		sequence:       sequence,
+		tradeIndex:     tradeIndex,
+		executedAt:     executedAt.UTC(),
 	}, nil
 }
 
@@ -148,12 +164,32 @@ func (t Trade) TakerAccountID() AccountID {
 	return t.takerAccountID
 }
 
+func (t Trade) TakerSide() OrderSide {
+	return t.takerSide
+}
+
 func (t Trade) Price() Price {
 	return t.price
 }
 
 func (t Trade) Quantity() Quantity {
 	return t.quantity
+}
+
+func (t Trade) TakerFee() int64 {
+	return t.takerFee
+}
+
+func (t Trade) MakerFee() int64 {
+	return t.makerFee
+}
+
+func (t Trade) Sequence() int64 {
+	return t.sequence
+}
+
+func (t Trade) TradeIndex() int64 {
+	return t.tradeIndex
 }
 
 func (t Trade) ExecutedAt() time.Time {
