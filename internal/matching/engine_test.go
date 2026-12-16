@@ -1203,3 +1203,50 @@ func TestEngineFOKMatchesMultiplePriceLevels(t *testing.T) {
 		t.Errorf("second maker status = %v, want FILLED", secondMaker.Status())
 	}
 }
+
+func TestEngineDoesNotPartiallyMutateBookWhenTradeIDOverflows(t *testing.T) {
+	symbol, book, makerAccount1, makerAccount2 := newMatchingTestSetup(t)
+	_, _, takerAccount, _ := newMatchingTestSetup(t)
+	engine := newMatchingTestEngine(t, book)
+	maker1 := newMatchingTestOrder(
+		t, symbol, makerAccount1,
+		domain.OrderSideSell, domain.OrderTypeLimit,
+		100_000, 100,
+	)
+	maker2 := newMatchingTestOrder(
+		t, symbol, makerAccount2,
+		domain.OrderSideSell, domain.OrderTypeLimit,
+		101_000, 100,
+	)
+	addRestingOrder(t, book, maker1)
+	addRestingOrder(t, book, maker2)
+	incoming := newMatchingTestOrder(
+		t, symbol, takerAccount,
+		domain.OrderSideBuy, domain.OrderTypeMarket,
+		0, 200,
+	)
+	execution := newMatchingTestExecution()
+	execution.FirstTradeID = domain.TradeID(1<<63 - 1)
+	trades, err := engine.Process(incoming, execution)
+	if !errors.Is(err, ErrTradeIDOverflow) {
+		t.Fatalf("Process() error = %v, want %v", err, ErrTradeIDOverflow)
+	}
+	if len(trades) != 0 {
+		t.Errorf("Process() returned %d trades, want 0", len(trades))
+	}
+	if incoming.FilledUnits() != 0 {
+		t.Errorf("incoming filled units = %d, want 0", incoming.FilledUnits())
+	}
+	if incoming.Status() != domain.OrderStatusNew {
+		t.Errorf("incoming status = %v, want NEW", incoming.Status())
+	}
+	if _, exists := book.GetOrderSnapshot(maker1.ID()); !exists {
+		t.Error("maker1 disappeared from the order book")
+	}
+	if _, exists := book.GetOrderSnapshot(maker2.ID()); !exists {
+		t.Error("maker2 disappeared from the order book")
+	}
+	if maker1.FilledUnits() != 0 || maker2.FilledUnits() != 0 {
+		t.Error("maker orders were mutated despite the failed operation")
+	}
+}

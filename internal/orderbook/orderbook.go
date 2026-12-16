@@ -80,6 +80,35 @@ func (o *OrderBook) GetOrderSnapshot(id domain.OrderID) (OrderSnapshot, bool) {
 	}, true
 }
 
+func (o *OrderBook) OpposingOrderSnapshots(
+	side domain.OrderSide,
+) ([]OrderSnapshot, error) {
+	if o == nil {
+		return nil, errors.New("order book is nil")
+	}
+	var opposingLevels []*PriceLevel
+	switch side {
+	case domain.OrderSideBuy:
+		opposingLevels = o.asks
+	case domain.OrderSideSell:
+		opposingLevels = o.bids
+	default:
+		return nil, ErrInvalidOrderSide
+	}
+	snapshots := make([]OrderSnapshot, 0)
+	for _, level := range opposingLevels {
+		if level == nil {
+			return nil, errors.New("nil price level in order book")
+		}
+		levelSnapshots, err := level.snapshots()
+		if err != nil {
+			return nil, fmt.Errorf("snapshot price level: %w", err)
+		}
+		snapshots = append(snapshots, levelSnapshots...)
+	}
+	return snapshots, nil
+}
+
 func (o *OrderBook) validateOrder(
 	order *domain.Order,
 	expectedStatus domain.OrderStatus,
@@ -145,6 +174,40 @@ func (o *OrderBook) ValidateIncomingOrder(order *domain.Order) error {
 	return o.validateOrder(order, domain.OrderStatusNew)
 }
 
+func (o *OrderBook) ValidateOrderFill(
+	id domain.OrderID,
+	quantity domain.Quantity,
+) error {
+	if o == nil {
+		return errors.New("order book is nil")
+	}
+	order, exists := o.orders[id]
+	if !exists {
+		return ErrOrderNotFound
+	}
+	return order.ValidateFill(quantity)
+}
+
+func (o *OrderBook) ApplyOrderFill(
+	id domain.OrderID,
+	quantity domain.Quantity,
+) error {
+	if o == nil {
+		return errors.New("order book is nil")
+	}
+	order, exists := o.orders[id]
+	if !exists {
+		return ErrOrderNotFound
+	}
+	if err := order.ApplyFill(quantity); err != nil {
+		return err
+	}
+	if order.Status() == domain.OrderStatusFilled {
+		return o.RemoveFilledOrder(id)
+	}
+	return nil
+}
+
 func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	order, exists := o.orders[id]
 	if !exists {
@@ -174,8 +237,6 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	if !found || removed != order {
 		return ErrOrderNotFound
 	}
-	// The order is already out of its level, so the book indexes must be
-	// cleaned up regardless of the cancel result to keep them consistent.
 	cancelErr := order.Cancel()
 	delete(o.orders, id)
 	if level.IsEmpty() {

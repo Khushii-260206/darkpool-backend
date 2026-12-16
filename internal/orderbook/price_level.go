@@ -117,6 +117,35 @@ func (p *PriceLevel) FirstOrder() (*domain.Order, bool) {
 	return order, true
 }
 
+func (p *PriceLevel) snapshots() ([]OrderSnapshot, error) {
+	if p == nil || p.orders == nil {
+		return nil, ErrInvalidPriceLevel
+	}
+	snapshots := make([]OrderSnapshot, 0, p.orders.Len())
+	for element := p.orders.Front(); element != nil; element = element.Next() {
+		order, ok := element.Value.(*domain.Order)
+		if !ok || order == nil {
+			return nil, ErrCorruptPriceLevelOrder
+		}
+		price, hasPrice := order.Price()
+		snapshots = append(snapshots, OrderSnapshot{
+			ID:                order.ID(),
+			AccountID:         order.AccountID(),
+			Symbol:            order.Symbol(),
+			Side:              order.Side(),
+			Type:              order.Type(),
+			Price:             price,
+			HasPrice:          hasPrice,
+			Quantity:          order.Quantity(),
+			FilledUnits:       order.FilledUnits(),
+			RemainingQuantity: order.RemainingQuantity(),
+			Status:            order.Status(),
+			CreatedAt:         order.CreatedAt(),
+		})
+	}
+	return snapshots, nil
+}
+
 func (p *PriceLevel) RemoveFirstOrder() (*domain.Order, bool) {
 	if p == nil || p.orders == nil {
 		return nil, false

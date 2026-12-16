@@ -40,6 +40,18 @@ type Engine struct {
 	book *orderbook.OrderBook
 }
 
+type plannedFill struct {
+	MakerOrderID domain.OrderID
+	Quantity     domain.Quantity
+	Trade        domain.Trade
+}
+
+type matchingPlan struct {
+	Fills          []plannedFill
+	CancelIncoming bool
+	RestIncoming   bool
+}
+
 func NewEngine(book *orderbook.OrderBook) (*Engine, error) {
 	if book == nil {
 		return nil, ErrNilOrderBook
@@ -82,9 +94,7 @@ func (e *Engine) Process(
 	}
 	if incoming.Type() == domain.OrderTypeLimit {
 		price, exists := incoming.Price()
-		if !exists ||
-			!price.IsValid() ||
-			price.Symbol() != incoming.Symbol() {
+		if !exists || !price.IsValid() || price.Symbol() != incoming.Symbol() {
 			return nil, ErrInvalidOrderPrice
 		}
 	}
@@ -103,82 +113,31 @@ func (e *Engine) Process(
 			return nil, ErrInsufficientLiquidity
 		}
 	}
+	plan, err := e.prepareMatchingPlan(incoming, execution)
+	if err != nil {
+		return nil, err
+	}
 	if err := incoming.Open(); err != nil {
 		return nil, fmt.Errorf("open incoming order: %w", err)
 	}
-	trades := make([]domain.Trade, 0)
-	var tradeIndex int64
-	for incoming.RemainingQuantity() > 0 {
-		maker, exists := e.book.BestOpposingOrder(incoming.Side())
-		if !exists {
-			break
-		}
-		if err := validateMakerOrder(maker, incoming); err != nil {
-			return trades, err
-		}
-		makerPrice, _ := maker.Price()
-		if !e.crosses(incoming, makerPrice) {
-			break
-		}
-		if maker.AccountID() == incoming.AccountID() {
-			if err := incoming.Cancel(); err != nil {
-				return trades, fmt.Errorf("cancel self-trading incoming order: %w", err)
-			}
-			return trades, ErrSelfTrade
-		}
-		fillUnits := incoming.RemainingQuantity()
-		if maker.RemainingQuantity() < fillUnits {
-			fillUnits = maker.RemainingQuantity()
-		}
-		fillQuantity, err := domain.NewQuantity(incoming.Symbol(), fillUnits)
-		if err != nil {
-			return trades, fmt.Errorf("create fill quantity: %w", err)
-		}
-		tradeID, err := nextTradeID(execution.FirstTradeID, tradeIndex)
-		if err != nil {
-			return trades, err
-		}
-		trade, err := domain.NewTrade(
-			tradeID,
-			incoming.Symbol(),
-			maker.ID(),
-			maker.AccountID(),
-			incoming.ID(),
-			incoming.AccountID(),
-			incoming.Side(),
-			makerPrice,
-			fillQuantity,
-			execution.TakerFee,
-			execution.MakerFee,
-			execution.Sequence,
-			tradeIndex,
-			execution.ExecutedAt,
-		)
-		if err != nil {
-			return trades, fmt.Errorf("create trade: %w", err)
-		}
-		if err := maker.ValidateFill(fillQuantity); err != nil {
-			return trades, fmt.Errorf("validate maker fill: %w", err)
-		}
-		if err := incoming.ValidateFill(fillQuantity); err != nil {
-			return trades, fmt.Errorf("validate incoming fill: %w", err)
-		}
-		if err := maker.ApplyFill(fillQuantity); err != nil {
+	trades := make([]domain.Trade, 0, len(plan.Fills))
+	for _, fill := range plan.Fills {
+		if err := e.book.ApplyOrderFill(fill.MakerOrderID, fill.Quantity); err != nil {
 			return trades, fmt.Errorf("apply maker fill: %w", err)
 		}
-		if err := incoming.ApplyFill(fillQuantity); err != nil {
+		if err := incoming.ApplyFill(fill.Quantity); err != nil {
 			return trades, fmt.Errorf("apply incoming fill: %w", err)
 		}
-		trades = append(trades, trade)
-		tradeIndex++
-		if maker.Status() == domain.OrderStatusFilled {
-			if err := e.book.RemoveFilledOrder(maker.ID()); err != nil {
-				return trades, fmt.Errorf("remove filled maker order: %w", err)
-			}
-		}
+		trades = append(trades, fill.Trade)
 	}
 	if incoming.Status() == domain.OrderStatusFilled {
 		return trades, nil
+	}
+	if plan.CancelIncoming {
+		if err := incoming.Cancel(); err != nil {
+			return trades, fmt.Errorf("cancel self-trading incoming order: %w", err)
+		}
+		return trades, ErrSelfTrade
 	}
 	if incoming.Type() == domain.OrderTypeMarket ||
 		incoming.TimeInForce() == domain.TimeInForceIOC {
@@ -187,10 +146,122 @@ func (e *Engine) Process(
 		}
 		return trades, nil
 	}
-	if err := e.book.AddOrder(incoming); err != nil {
-		return trades, fmt.Errorf("add remaining limit order to book: %w", err)
+	if plan.RestIncoming {
+		if err := e.book.AddOrder(incoming); err != nil {
+			return trades, fmt.Errorf("add remaining limit order to book: %w", err)
+		}
 	}
 	return trades, nil
+}
+
+func (e *Engine) prepareMatchingPlan(
+	incoming *domain.Order,
+	execution ExecutionMetadata,
+) (matchingPlan, error) {
+	plan := matchingPlan{
+		Fills: make([]plannedFill, 0),
+	}
+	snapshots, err := e.book.OpposingOrderSnapshots(incoming.Side())
+	if err != nil {
+		return plan, fmt.Errorf("get opposing order snapshots: %w", err)
+	}
+	simulatedIncoming := *incoming
+	if err := simulatedIncoming.Open(); err != nil {
+		return plan, fmt.Errorf("simulate incoming order opening: %w", err)
+	}
+	var tradeIndex int64
+	for _, maker := range snapshots {
+		if simulatedIncoming.RemainingQuantity() <= 0 {
+			break
+		}
+		if err := validateMakerSnapshot(maker, &simulatedIncoming); err != nil {
+			return plan, err
+		}
+		if !e.crosses(&simulatedIncoming, maker.Price) {
+			break
+		}
+		if maker.AccountID == simulatedIncoming.AccountID() {
+			plan.CancelIncoming = true
+			break
+		}
+		fillUnits := simulatedIncoming.RemainingQuantity()
+		if maker.RemainingQuantity < fillUnits {
+			fillUnits = maker.RemainingQuantity
+		}
+		fillQuantity, err := domain.NewQuantity(simulatedIncoming.Symbol(), fillUnits)
+		if err != nil {
+			return plan, fmt.Errorf("create fill quantity: %w", err)
+		}
+		if err := e.book.ValidateOrderFill(maker.ID, fillQuantity); err != nil {
+			return plan, fmt.Errorf("validate maker fill: %w", err)
+		}
+		if err := simulatedIncoming.ValidateFill(fillQuantity); err != nil {
+			return plan, fmt.Errorf("validate incoming fill: %w", err)
+		}
+		tradeID, err := nextTradeID(execution.FirstTradeID, tradeIndex)
+		if err != nil {
+			return plan, err
+		}
+		trade, err := domain.NewTrade(tradeID, simulatedIncoming.Symbol(), maker.ID, maker.AccountID, simulatedIncoming.ID(), simulatedIncoming.AccountID(), simulatedIncoming.Side(), maker.Price, fillQuantity, execution.TakerFee, execution.MakerFee, execution.Sequence, tradeIndex, execution.ExecutedAt)
+		if err != nil {
+			return plan, fmt.Errorf("create trade: %w", err)
+		}
+		if err := simulatedIncoming.ApplyFill(fillQuantity); err != nil {
+			return plan, fmt.Errorf("simulate incoming fill: %w", err)
+		}
+		plan.Fills = append(plan.Fills, plannedFill{
+			MakerOrderID: maker.ID,
+			Quantity:     fillQuantity,
+			Trade:        trade,
+		})
+		tradeIndex++
+	}
+	if simulatedIncoming.Status() == domain.OrderStatusFilled {
+		return plan, nil
+	}
+	if plan.CancelIncoming {
+		return plan, nil
+	}
+	if simulatedIncoming.Type() == domain.OrderTypeMarket ||
+		simulatedIncoming.TimeInForce() == domain.TimeInForceIOC {
+		return plan, nil
+	}
+	plan.RestIncoming = true
+	return plan, nil
+}
+
+func validateMakerSnapshot(
+	maker orderbook.OrderSnapshot,
+	incoming *domain.Order,
+) error {
+	if incoming == nil {
+		return ErrInvalidMakerOrder
+	}
+	if maker.Status != domain.OrderStatusOpen && maker.Status != domain.OrderStatusPartiallyFilled {
+		return ErrInvalidMakerOrder
+	}
+	if maker.Type != domain.OrderTypeLimit {
+		return ErrInvalidMakerOrder
+	}
+	if !maker.Side.IsValid() || maker.Side == incoming.Side() {
+		return ErrInvalidMakerOrder
+	}
+	if maker.Symbol != incoming.Symbol() {
+		return ErrInvalidMakerOrder
+	}
+	if !maker.HasPrice || !maker.Price.IsValid() || maker.Price.Symbol() != maker.Symbol {
+		return ErrInvalidMakerOrder
+	}
+	if maker.RemainingQuantity <= 0 {
+		return ErrInvalidMakerOrder
+	}
+	if _, err := domain.NewQuantity(
+		maker.Symbol,
+		maker.RemainingQuantity,
+	); err != nil {
+		return ErrInvalidMakerOrder
+	}
+	return nil
 }
 
 func validateExecutionMetadata(metadata ExecutionMetadata) error {
@@ -205,43 +276,6 @@ func validateExecutionMetadata(metadata ExecutionMetadata) error {
 	}
 	if metadata.TakerFee < 0 || metadata.MakerFee < 0 {
 		return fmt.Errorf("%w: fees cannot be negative", ErrInvalidExecution)
-	}
-	return nil
-}
-
-func validateMakerOrder(
-	maker *domain.Order,
-	incoming *domain.Order,
-) error {
-	if maker == nil || incoming == nil {
-		return ErrInvalidMakerOrder
-	}
-	if maker.Status() != domain.OrderStatusOpen &&
-		maker.Status() != domain.OrderStatusPartiallyFilled {
-		return ErrInvalidMakerOrder
-	}
-	if maker.Type() != domain.OrderTypeLimit {
-		return ErrInvalidMakerOrder
-	}
-	if !maker.Side().IsValid() ||
-		maker.Side() == incoming.Side() {
-		return ErrInvalidMakerOrder
-	}
-	if maker.Symbol() != incoming.Symbol() {
-		return ErrInvalidMakerOrder
-	}
-	makerPrice, exists := maker.Price()
-	if !exists ||
-		!makerPrice.IsValid() ||
-		makerPrice.Symbol() != maker.Symbol() {
-		return ErrInvalidMakerOrder
-	}
-	remaining := maker.RemainingQuantity()
-	if remaining <= 0 {
-		return ErrInvalidMakerOrder
-	}
-	if _, err := domain.NewQuantity(maker.Symbol(), remaining); err != nil {
-		return ErrInvalidMakerOrder
 	}
 	return nil
 }

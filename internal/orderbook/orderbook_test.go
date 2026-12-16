@@ -1299,3 +1299,144 @@ func TestOrderBookCanFullyFillDoesNotModifyIncomingOrder(t *testing.T) {
 		t.Error("CanFullyFill() changed incoming remaining quantity")
 	}
 }
+
+func TestOrderBookOpposingOrderSnapshotsPreservePriceTimePriority(t *testing.T) {
+	symbol := newOrderBookTestSymbol(t)
+	book, err := NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := newOrderBookTestOrder(t, symbol, 103_000, domain.OrderSideSell)
+	second := newOrderBookTestOrder(t, symbol, 101_000, domain.OrderSideSell)
+	third := newOrderBookTestOrder(t, symbol, 101_000, domain.OrderSideSell)
+	for _, order := range []*domain.Order{first, second, third} {
+		if err := book.AddOrder(order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	snapshots, err := book.OpposingOrderSnapshots(domain.OrderSideBuy)
+	if err != nil {
+		t.Fatalf("OpposingOrderSnapshots() error = %v", err)
+	}
+	if len(snapshots) != 3 {
+		t.Fatalf("snapshot count = %d, want 3", len(snapshots))
+	}
+	expected := []domain.OrderID{
+		second.ID(),
+		third.ID(),
+		first.ID(),
+	}
+	for i, snapshot := range snapshots {
+		if snapshot.ID != expected[i] {
+			t.Errorf("snapshot[%d].ID = %d, want %d", i, snapshot.ID, expected[i])
+		}
+	}
+	for _, order := range []*domain.Order{first, second, third} {
+		if order.FilledUnits() != 0 {
+			t.Errorf("order %d was unexpectedly modified", order.ID())
+		}
+	}
+}
+
+func TestOrderBookOpposingOrderSnapshotsRejectInvalidSide(t *testing.T) {
+	symbol := newOrderBookTestSymbol(t)
+	book, err := NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = book.OpposingOrderSnapshots(domain.OrderSide(0))
+	if !errors.Is(err, ErrInvalidOrderSide) {
+		t.Errorf("error = %v, want %v", err, ErrInvalidOrderSide)
+	}
+}
+
+func TestOrderBookApplyPartialOrderFill(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrderForAccount(
+		t, book.Symbol(), domain.AccountID(1),
+		60_000_000_000, domain.OrderSideSell, 200,
+	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	fill, _ := domain.NewQuantity(book.Symbol(), 100)
+	if err := book.ValidateOrderFill(order.ID(), fill); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.ApplyOrderFill(order.ID(), fill); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, exists := book.GetOrderSnapshot(order.ID())
+	if !exists {
+		t.Fatal("partially filled order should remain in book")
+	}
+	if snapshot.FilledUnits != 100 {
+		t.Errorf("FilledUnits = %d, want 100", snapshot.FilledUnits)
+	}
+	if snapshot.RemainingQuantity != 100 {
+		t.Errorf("RemainingQuantity = %d, want 100", snapshot.RemainingQuantity)
+	}
+	if snapshot.Status != domain.OrderStatusPartiallyFilled {
+		t.Errorf("Status = %v, want PARTIALLY_FILLED", snapshot.Status)
+	}
+}
+
+func TestOrderBookApplyFullOrderFill(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrder(
+		t, book.Symbol(), 60_000_000_000, domain.OrderSideSell,
+	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	fill, err := domain.NewQuantity(book.Symbol(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := book.ApplyOrderFill(order.ID(), fill); err != nil {
+		t.Fatalf("ApplyOrderFill() error = %v", err)
+	}
+	if order.Status() != domain.OrderStatusFilled {
+		t.Errorf("Status = %v, want FILLED", order.Status())
+	}
+	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
+		t.Error("fully filled order should be removed from the book")
+	}
+}
+
+func TestOrderBookRejectsInvalidFillWithoutMutation(t *testing.T) {
+	book := newTestOrderBook(t)
+	order := newOrderBookTestOrderForAccount(
+		t, book.Symbol(), domain.AccountID(1),
+		60_000_000_000, domain.OrderSideSell, 200,
+	)
+	if err := book.AddOrder(order); err != nil {
+		t.Fatal(err)
+	}
+	fill, _ := domain.NewQuantity(book.Symbol(), 300)
+	if err := book.ValidateOrderFill(order.ID(), fill); err == nil {
+		t.Fatal("expected validation error for oversized fill")
+	}
+	if err := book.ApplyOrderFill(order.ID(), fill); err == nil {
+		t.Fatal("expected ApplyOrderFill() to reject oversized fill")
+	}
+	if order.FilledUnits() != 0 {
+		t.Errorf("FilledUnits = %d, want 0", order.FilledUnits())
+	}
+	if order.Status() != domain.OrderStatusOpen {
+		t.Errorf("Status = %v, want OPEN", order.Status())
+	}
+}
+
+func TestOrderBookRejectsFillForUnknownOrder(t *testing.T) {
+	book := newTestOrderBook(t)
+	fill, _ := domain.NewQuantity(book.Symbol(), 100)
+	err := book.ValidateOrderFill(domain.OrderID(999999999), fill)
+	if !errors.Is(err, ErrOrderNotFound) {
+		t.Errorf("ValidateOrderFill() error = %v, want %v", err, ErrOrderNotFound)
+	}
+	err = book.ApplyOrderFill(domain.OrderID(999999999), fill)
+	if !errors.Is(err, ErrOrderNotFound) {
+		t.Errorf("ApplyOrderFill() error = %v, want %v", err, ErrOrderNotFound)
+	}
+}
