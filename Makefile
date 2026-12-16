@@ -1,0 +1,35 @@
+GO ?= go
+DOCKER_COMPOSE ?= docker compose
+COMPOSE_FILE ?= deploy/compose/docker-compose.yml
+
+GO_FILES := $(shell find . -type f -name '*.go' -not -path './vendor/*')
+
+.PHONY: build test race lint fmt cover bench up down
+
+build:
+	$(GO) build ./...
+
+test:
+	$(GO) test ./...
+
+race:
+	$(GO) test -race ./...
+
+lint:
+	$(GO) vet ./...
+
+fmt:
+	gofmt -w $(GO_FILES)
+
+cover:
+	$(GO) test -coverprofile=coverage.out ./...
+	$(GO) tool cover -func=coverage.out
+
+bench:
+	$(GO) test -bench=. -benchmem ./...
+
+up:
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) up -d
+
+down:
+	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) down
