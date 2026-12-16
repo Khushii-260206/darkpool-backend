@@ -174,9 +174,9 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	if !found || removed != order {
 		return ErrOrderNotFound
 	}
-	if err := order.Cancel(); err != nil {
-		return err
-	}
+	// The order is already out of its level, so the book indexes must be
+	// cleaned up regardless of the cancel result to keep them consistent.
+	cancelErr := order.Cancel()
 	delete(o.orders, id)
 	if level.IsEmpty() {
 		if order.Side() == domain.OrderSideBuy {
@@ -185,7 +185,7 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 			o.removeAskLevel(price.Units())
 		}
 	}
-	return nil
+	return cancelErr
 }
 
 func (o *OrderBook) RemoveFilledOrder(id domain.OrderID) error {

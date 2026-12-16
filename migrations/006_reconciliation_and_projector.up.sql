@@ -6,13 +6,15 @@ CREATE TABLE reconciliation_runs (
         CHECK (status IN ('running', 'completed', 'failed')),
     last_seq_checked BIGINT NOT NULL DEFAULT 0
         CHECK (last_seq_checked >= 0),
-        
+
     CONSTRAINT reconciliation_valid_finish_time
         CHECK (
             (status = 'running' AND finished_at IS NULL)
             OR
             (status IN ('completed', 'failed') AND finished_at IS NOT NULL)
-        )
+        ),
+    CONSTRAINT reconciliation_finish_after_start
+        CHECK (finished_at IS NULL OR finished_at >= started_at)
 );
 
 
@@ -28,7 +30,7 @@ CREATE TABLE reconciliation_findings (
     expected BIGINT,
     actual BIGINT,
     details TEXT,
-    created_at TIMESTAMPTZ NOT NULL
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 

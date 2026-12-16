@@ -65,11 +65,11 @@ func (e *Engine) Process(
 	if incoming.Status() != domain.OrderStatusNew {
 		return nil, ErrInvalidOrderStatus
 	}
-	if err := e.book.ValidateIncomingOrder(incoming); err != nil {
-		return nil, fmt.Errorf("validate incoming order: %w", err)
-	}
 	if incoming.Symbol() != e.book.Symbol() {
 		return nil, ErrOrderSymbolMismatch
+	}
+	if err := e.book.ValidateIncomingOrder(incoming); err != nil {
+		return nil, fmt.Errorf("validate incoming order: %w", err)
 	}
 	if !incoming.Side().IsValid() {
 		return nil, ErrInvalidOrderSide
