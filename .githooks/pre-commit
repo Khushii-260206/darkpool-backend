@@ -1,0 +1,19 @@
+#!/bin/sh
+
+set -eu
+
+echo "Checking Go formatting..."
+
+unformatted="$(gofmt -l .)"
+
+if [ -n "$unformatted" ]; then
+    echo "Go files need formatting:"
+    echo "$unformatted"
+    exit 1
+fi
+
+echo "Running golangci-lint..."
+
+golangci-lint run ./...
+
+echo "Pre-commit checks passed."

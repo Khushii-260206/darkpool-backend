@@ -17,6 +17,7 @@ race:
 
 lint:
 	$(GO) vet ./...
+	golangci-lint run ./...
 
 fmt:
 	gofmt -w $(GO_FILES)

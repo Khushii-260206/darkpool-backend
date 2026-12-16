@@ -2,6 +2,7 @@ image: golang:1.27.4-bookworm
 
 stages:
   - format
+  - lint
   - vet
   - test
   - build
@@ -20,6 +21,12 @@ check-format:
         exit 1
       fi
       echo "All Go files are formatted."
+
+golangci-lint:
+  stage: lint
+  image: golangci/golangci-lint:v2.16.0
+  script:
+    - golangci-lint run ./...
 
 check-vet:
   stage: vet
