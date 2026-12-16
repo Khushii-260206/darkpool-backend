@@ -1,0 +1,37 @@
+image: golang:1.27.4-bookworm
+
+stages:
+  - format
+  - vet
+  - test
+  - build
+
+variables:
+  GOTOOLCHAIN: local
+
+check-format:
+  stage: format
+  script:
+    - |
+      unformatted="$(find . -type f -name '*.go' -not -path './vendor/*' -print0 | xargs -0 gofmt -l)"
+      if [ -n "$unformatted" ]; then
+        echo "The following Go files need formatting:"
+        echo "$unformatted"
+        exit 1
+      fi
+      echo "All Go files are formatted."
+
+check-vet:
+  stage: vet
+  script:
+    - go vet ./...
+
+test-race:
+  stage: test
+  script:
+    - go test -race ./...
+
+build:
+  stage: build
+  script:
+    - go build ./...
