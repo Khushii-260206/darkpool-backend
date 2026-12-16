@@ -60,8 +60,8 @@ func isValidAssetCode(code string) bool {
 		return false
 	}
 	for _, ch := range code {
-		if !((ch >= 'A' && ch <= 'Z') ||
-			(ch >= '0' && ch <= '9')) {
+		if (ch < 'A' || ch > 'Z') &&
+			(ch < '0' || ch > '9') {
 			return false
 		}
 	}

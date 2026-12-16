@@ -56,7 +56,11 @@ func TestWorkerRejectsNilOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer worker.Close()
+	defer func() {
+		if err := worker.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+	}()
 	_, err = worker.Submit(context.Background(), nil, newMatchingTestExecution())
 	if !errors.Is(err, ErrNilOrder) {
 		t.Errorf("Submit() error = %v, want %v", err, ErrNilOrder)
@@ -70,7 +74,14 @@ func TestWorkerRejectsNilContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer worker.Close()
+
+	defer func() {
+		if err := worker.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+	}()
+
+	//nolint:staticcheck // Intentionally passing nil to test ErrNilContext handling.
 	_, err = worker.Submit(nil, new(domain.Order), ExecutionMetadata{})
 	if !errors.Is(err, ErrNilContext) {
 		t.Errorf("Submit() error = %v, want %v", err, ErrNilContext)
@@ -84,7 +95,11 @@ func TestWorkerProcessesSubmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer worker.Close()
+	defer func() {
+		if err := worker.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+	}()
 	order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, 60_000_000_000, 100)
 	trades, err := worker.Submit(context.Background(), order, newMatchingTestExecution())
 	if err != nil {
@@ -108,7 +123,11 @@ func TestWorkerProcessesConcurrentSubmissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer worker.Close()
+	defer func() {
+		if err := worker.Close(); err != nil {
+			t.Errorf("Close() error = %v", err)
+		}
+	}()
 	const orderCount = 20
 	orders := make([]*domain.Order, orderCount)
 	for i := range orders {
