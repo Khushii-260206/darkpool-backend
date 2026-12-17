@@ -1,0 +1,154 @@
+# Darkpool
+
+Darkpool is a learning-grade backend implementation of a centralized, single-venue spot exchange, written in Go.
+
+The project explores the engineering principles behind exchange systems, including financial domain modelling, order matching, order book management, ledger accounting, durability, and market data.
+
+> **Disclaimer:** Darkpool is an educational project. It is not production-ready, regulated, or suitable for real-money trading or custody.
+
+## Project Status
+
+The project is under active development. Not every planned capability is implemented yet.
+
+### Implemented
+
+- Core financial domain types and their unit tests.
+- Order book and price-level management.
+- Matching engine and worker.
+- PostgreSQL migration files covering assets, symbols, accounts, balances, orders, trades, ledger, reconciliation, and candles.
+- Go formatting, linting, and test tooling.
+- GitHub Actions CI.
+
+### Planned
+
+- Complete order lifecycle and time-in-force policies.
+- Risk checks and funds reservation.
+- Double-entry ledger integration.
+- Write-ahead logging, snapshots, and crash recovery.
+- Authenticated and idempotent APIs.
+- PostgreSQL read-side projections and reconciliation.
+- WebSocket market data.
+- Observability and operational tooling.
+
+## Technology Stack
+
+| Technology | Purpose |
+|---|---|
+| Go 1.27.4 | Backend implementation |
+| PostgreSQL | Planned durable storage and projections |
+| SQL | Database schema and migrations |
+| GitHub Actions | Continuous integration |
+| golangci-lint | Static analysis and linting |
+
+## Project Structure
+
+```text
+.
+├── cmd/
+│   └── darkpool/       # Application entry point
+├── docs/
+│   └── decisions/      # Architecture Decision Records
+├── internal/
+│   ├── domain/         # Core financial domain types
+│   ├── matching/      # Matching engine and worker
+│   └── orderbook/     # Order book and price levels
+├── migrations/         # PostgreSQL migration files
+├── .github/
+│   └── workflows/      # CI workflows
+├── .githooks/          # Git hooks
+├── .golangci.yml       # Linter configuration
+├── Makefile
+└── go.mod
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Go 1.27.4
+- Git
+- golangci-lint v2 (for linting)
+
+### Clone the Repository
+
+```bash
+git clone https://gitlab.com/Khushii_260206/darkpool-backend.git
+cd darkpool-backend
+```
+
+### Download Dependencies
+
+```bash
+go mod download
+```
+
+### Build
+
+```bash
+go build ./...
+```
+
+### Run Tests
+
+```bash
+go test ./...
+```
+
+### Run Tests with Race Detector
+
+```bash
+go test -race ./...
+```
+
+## Development Commands
+
+The Makefile provides shortcuts for common development tasks.
+
+| Command | Description |
+|---|---|
+| `make build` | Build all packages |
+| `make test` | Run all tests |
+| `make race` | Run tests with the race detector |
+| `make lint` | Run go vet and golangci-lint |
+| `make fmt` | Format Go source files |
+| `make cover` | Generate and display test coverage |
+| `make bench` | Run benchmarks |
+
+**Note:** The `up` and `down` Makefile targets currently reference a Docker Compose file that has not yet been added.
+
+## Engineering Principles
+
+Darkpool is being developed around the following principles:
+
+- **Determinism:** Matching decisions should be reproducible.
+- **Financial correctness:** Financial values use integer representations, not floating-point arithmetic.
+- **Consistency:** Account and ledger operations must preserve financial invariants.
+- **Durability:** Acknowledged commands must be recoverable through the planned durability design.
+- **Testability:** Core business logic should be independently testable.
+- **Separation of concerns:** The matching engine should remain independent of database access.
+
+## Architecture Decision Records
+
+Architecture decisions are documented separately to preserve their context, rationale, and trade-offs.
+
+| ADR | Decision |
+|---|---|
+| [ADR-0001: Project Scope and Non-Goals](docs/decisions/ADR-0001-project-scope-and-non-goals.md) | Defines project scope, assumptions, and non-goals |
+
+The [ADR template](docs/decisions/ADR_TEMPLATE.md) is used for future decisions.
+
+## Limitations
+
+Darkpool is a work in progress.
+
+- The application is not yet a complete exchange server.
+- API and authentication workflows are not yet implemented.
+- WAL-based durability and crash recovery are planned.
+- PostgreSQL migrations exist, but complete runtime persistence integration is not yet implemented.
+- Production security, regulatory compliance, and real-money custody are out of scope.
+
+Do not use this project to process real financial transactions.
+
+## License
+
+License information will be added separately.
