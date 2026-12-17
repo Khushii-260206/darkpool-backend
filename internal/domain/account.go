@@ -36,9 +36,9 @@ func (t AccountType) IsValid() bool {
 type AccountStatus string
 
 const (
-	AccountStatusActive    AccountStatus = "ACTIVE"
-	AccountStatusSuspended AccountStatus = "SUSPENDED"
-	AccountStatusClosed    AccountStatus = "CLOSED"
+	AccountStatusActive    AccountStatus = "active"
+	AccountStatusSuspended AccountStatus = "suspended"
+	AccountStatusClosed    AccountStatus = "closed"
 )
 
 func (s AccountStatus) IsValid() bool {
