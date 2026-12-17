@@ -15,9 +15,10 @@ The project is under active development. Not every planned capability is impleme
 - Core financial domain types and their unit tests.
 - Order book and price-level management.
 - Matching engine and worker.
+- Sequencer for command sequence numbers and trade ID allocation.
 - PostgreSQL migration files covering assets, symbols, accounts, balances, orders, trades, ledger, reconciliation, and candles.
 - Go formatting, linting, and test tooling.
-- GitHub Actions CI.
+- GitHub Actions and GitLab CI pipelines.
 
 ### Planned
 
@@ -37,7 +38,7 @@ The project is under active development. Not every planned capability is impleme
 | Go 1.27.4 | Backend implementation |
 | PostgreSQL | Planned durable storage and projections |
 | SQL | Database schema and migrations |
-| GitHub Actions | Continuous integration |
+| GitHub Actions / GitLab CI | Continuous integration |
 | golangci-lint | Static analysis and linting |
 
 ## Project Structure
@@ -50,8 +51,9 @@ The project is under active development. Not every planned capability is impleme
 │   └── decisions/      # Architecture Decision Records
 ├── internal/
 │   ├── domain/         # Core financial domain types
-│   ├── matching/      # Matching engine and worker
-│   └── orderbook/     # Order book and price levels
+│   ├── matching/       # Matching engine and worker
+│   ├── orderbook/      # Order book and price levels
+│   └── sequencer/      # Command sequence and trade ID allocation
 ├── migrations/         # PostgreSQL migration files
 ├── .github/
 │   └── workflows/      # CI workflows
@@ -74,6 +76,14 @@ The project is under active development. Not every planned capability is impleme
 ```bash
 git clone https://gitlab.com/Khushii_260206/darkpool-backend.git
 cd darkpool-backend
+```
+
+### Enable Git Hooks
+
+The pre-commit hook (formatting and lint checks) is not active on a fresh clone. Enable it once with:
+
+```bash
+git config core.hooksPath .githooks
 ```
 
 ### Download Dependencies
@@ -111,6 +121,7 @@ The Makefile provides shortcuts for common development tasks.
 | `make race` | Run tests with the race detector |
 | `make lint` | Run go vet and golangci-lint |
 | `make fmt` | Format Go source files |
+| `make hooks` | Enable the repository Git hooks |
 | `make cover` | Generate and display test coverage |
 | `make bench` | Run benchmarks |
 
@@ -134,6 +145,7 @@ Architecture decisions are documented separately to preserve their context, rati
 | ADR | Decision |
 |---|---|
 | [ADR-0001: Project Scope and Non-Goals](docs/decisions/ADR-0001-project-scope-and-non-goals.md) | Defines project scope, assumptions, and non-goals |
+| [ADR-0002: Units and Financial Representation](docs/decisions/ADR-0002-units-and-financial-representation.md) | Defines integer units, price bands, enum storage and trade ID ownership |
 
 The [ADR template](docs/decisions/ADR_TEMPLATE.md) is used for future decisions.
 

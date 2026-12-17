@@ -4,7 +4,7 @@ COMPOSE_FILE ?= deploy/compose/docker-compose.yml
 
 GO_FILES := $(shell find . -type f -name '*.go' -not -path './vendor/*')
 
-.PHONY: build test race lint fmt cover bench up down
+.PHONY: build test race lint fmt hooks cover bench up down
 
 build:
 	$(GO) build ./...
@@ -21,6 +21,9 @@ lint:
 
 fmt:
 	gofmt -w $(GO_FILES)
+
+hooks:
+	git config core.hooksPath .githooks
 
 cover:
 	$(GO) test -coverprofile=coverage.out ./...
