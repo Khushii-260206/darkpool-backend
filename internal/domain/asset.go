@@ -12,13 +12,13 @@ var (
 	ErrAssetCodeTooLong      = errors.New("asset code cannot exceed 16 characters")
 	ErrEmptyAssetName        = errors.New("asset name cannot be empty")
 	ErrAssetNameTooLong      = errors.New("asset name cannot exceed 64 characters")
-	ErrInvalidAssetPrecision = errors.New("asset precision must be between 0 and 18")
+	ErrInvalidAssetPrecision = errors.New("asset precision must be between 0 and 8")
 )
 
 const (
 	MaxAssetCodeLength = 16
 	MaxAssetNameLength = 64
-	MaxAssetPrecision  = 18
+	MaxAssetPrecision  = 8
 )
 
 type Asset struct {

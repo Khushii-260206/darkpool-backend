@@ -25,10 +25,10 @@ func TestNewAsset(t *testing.T) {
 			expectedName: "Bitcoin",
 		},
 		{
-			name:         "valid Ethereum asset",
+			name:         "valid maximum precision asset",
 			code:         "ETH",
 			assetName:    "Ethereum",
-			precision:    18,
+			precision:    8,
 			expectedCode: "ETH",
 			expectedName: "Ethereum",
 		},
@@ -72,7 +72,7 @@ func TestNewAsset(t *testing.T) {
 			name:          "precision above limit",
 			code:          "BTC",
 			assetName:     "Bitcoin",
-			precision:     19,
+			precision:     9,
 			expectedError: ErrInvalidAssetPrecision,
 		},
 		{
@@ -264,7 +264,7 @@ func TestAssetIsValid(t *testing.T) {
 			asset: Asset{
 				code:      "ETH",
 				name:      "Ethereum",
-				precision: 18,
+				precision: 8,
 			},
 			want: true,
 		},

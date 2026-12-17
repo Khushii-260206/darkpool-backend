@@ -3,7 +3,7 @@ CREATE TABLE assets (
     code VARCHAR(16) NOT NULL UNIQUE,
     name VARCHAR(64) NOT NULL,
     decimals SMALLINT NOT NULL
-        CHECK (decimals BETWEEN 0 AND 18)
+        CHECK (decimals BETWEEN 0 AND 8)
 );
 
 CREATE TABLE symbols (
@@ -19,8 +19,8 @@ CREATE TABLE symbols (
         CHECK (lot_size > 0),
     min_qty BIGINT NOT NULL,
     max_qty BIGINT NOT NULL,
-    price_band_pct NUMERIC(7,4) NOT NULL DEFAULT 0
-        CHECK (price_band_pct BETWEEN 0 AND 100),
+    price_band_bps INTEGER NOT NULL DEFAULT 0
+        CHECK (price_band_bps BETWEEN 0 AND 10000),
     status VARCHAR(16) NOT NULL DEFAULT 'trading'
         CHECK (status IN ('trading', 'halted', 'disabled')),
 
