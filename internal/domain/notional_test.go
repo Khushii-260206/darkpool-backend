@@ -24,7 +24,6 @@ func notionalTestSymbol(t *testing.T, basePrecision uint8, tick, lot uint64) Sym
 }
 
 func TestQuoteNotional(t *testing.T) {
-	// 1 BTC = 100_000_000 base units; price is 50_000.00 USD = 5_000_000 cents per BTC.
 	symbol := notionalTestSymbol(t, 8, 1, 1)
 	oneBTC := int64(100_000_000)
 
@@ -74,7 +73,7 @@ func TestQuoteNotionalOverflow(t *testing.T) {
 	if _, err := QuoteNotional(price, qty); !errors.Is(err, ErrNotionalOverflow) {
 		t.Fatalf("error = %v, want %v", err, ErrNotionalOverflow)
 	}
-	// Largest representable result is accepted.
+
 	qty, _ = NewQuantity(symbol, 1)
 	got, err := QuoteNotional(price, qty)
 	if err != nil || got.Units() != math.MaxInt64 {

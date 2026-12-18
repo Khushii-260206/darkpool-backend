@@ -89,10 +89,6 @@ func (w *Worker) processRequest(request executionRequest) (trades []domain.Trade
 	return w.process(request.incoming, request.execution)
 }
 
-// Submit transfers ownership of incoming to the worker once the request is
-// accepted. The caller must not access or mutate incoming until Submit returns.
-// Cancellation before processing begins skips the request. Once processing
-// begins, Submit waits for its actual execution result.
 func (w *Worker) Submit(ctx context.Context, incoming *domain.Order, execution ExecutionMetadata) ([]domain.Trade, error) {
 	if w == nil {
 		return nil, ErrNilWorker

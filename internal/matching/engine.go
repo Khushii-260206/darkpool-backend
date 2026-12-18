@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"math/bits"
 	"time"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
@@ -11,29 +12,32 @@ import (
 )
 
 var (
-	ErrNilOrder              = errors.New("incoming order is nil")
-	ErrNilOrderBook          = errors.New("order book is nil")
-	ErrInvalidOrderStatus    = errors.New("incoming order must be NEW")
-	ErrOrderSymbolMismatch   = errors.New("incoming order symbol does not match order book")
-	ErrInvalidOrderSide      = errors.New("incoming order side is invalid")
-	ErrInvalidOrderType      = errors.New("incoming order type is invalid")
-	ErrInvalidOrderPrice     = errors.New("limit order price is missing or invalid")
-	ErrInvalidOrderTIF       = errors.New("order time in force is invalid")
-	ErrInvalidExecution      = errors.New("execution metadata is invalid")
-	ErrInvalidMakerOrder     = errors.New("resting order is invalid")
-	ErrSelfTrade             = errors.New("self-trading is not permitted")
-	ErrPostOnlyWouldTrade    = errors.New("post-only order would immediately execute")
-	ErrInsufficientLiquidity = errors.New("insufficient liquidity for fill-or-kill order")
-	ErrTradeIDOverflow       = errors.New("trade ID overflow")
-	ErrTradeSequence         = errors.New("trade sequence is invalid")
+	ErrNilOrder                  = errors.New("incoming order is nil")
+	ErrNilOrderBook              = errors.New("order book is nil")
+	ErrInvalidOrderStatus        = errors.New("incoming order must be NEW")
+	ErrOrderSymbolMismatch       = errors.New("incoming order symbol does not match order book")
+	ErrInvalidOrderSide          = errors.New("incoming order side is invalid")
+	ErrInvalidOrderType          = errors.New("incoming order type is invalid")
+	ErrInvalidOrderPrice         = errors.New("limit order price is missing or invalid")
+	ErrInvalidOrderTIF           = errors.New("order time in force is invalid")
+	ErrInvalidExecution          = errors.New("execution metadata is invalid")
+	ErrInvalidMakerOrder         = errors.New("resting order is invalid")
+	ErrSelfTrade                 = errors.New("self-trading is not permitted")
+	ErrPostOnlyWouldTrade        = errors.New("post-only order would immediately execute")
+	ErrInsufficientLiquidity     = errors.New("insufficient liquidity for fill-or-kill order")
+	ErrTradeIDOverflow           = errors.New("trade ID overflow")
+	ErrTradeSequence             = errors.New("trade sequence is invalid")
+	ErrInvalidPriceBandReference = errors.New("price band reference price is missing or invalid")
+	ErrPriceOutsideBand          = errors.New("limit order price is outside the configured price band")
 )
 
 type ExecutionMetadata struct {
-	FirstTradeID domain.TradeID
-	Sequence     int64
-	ExecutedAt   time.Time
-	TakerFee     int64
-	MakerFee     int64
+	FirstTradeID   domain.TradeID
+	Sequence       int64
+	ExecutedAt     time.Time
+	TakerFee       int64
+	MakerFee       int64
+	ReferencePrice *domain.Price
 }
 
 type Engine struct {
@@ -100,6 +104,9 @@ func (e *Engine) Process(
 		if !exists || !price.IsValid() || price.Symbol() != incoming.Symbol() {
 			return nil, ErrInvalidOrderPrice
 		}
+	}
+	if err := validatePriceBand(incoming, execution.ReferencePrice); err != nil {
+		return nil, err
 	}
 	if incoming.Type() == domain.OrderTypeMarket && incoming.PostOnly() {
 		return nil, ErrInvalidOrderTIF
@@ -337,4 +344,68 @@ func (e *Engine) crosses(
 	default:
 		return false
 	}
+}
+
+func validatePriceBand(
+	incoming *domain.Order,
+	referencePrice *domain.Price,
+) error {
+	if incoming.Type() != domain.OrderTypeLimit {
+		return nil
+	}
+
+	bps := incoming.Symbol().PriceBandBPS()
+	if bps == 0 {
+		return nil
+	}
+
+	if referencePrice == nil ||
+		!referencePrice.IsValid() ||
+		referencePrice.Units() <= 0 ||
+		referencePrice.Symbol() != incoming.Symbol() {
+		return ErrInvalidPriceBandReference
+	}
+
+	orderPrice, _ := incoming.Price()
+	price := uint64(orderPrice.Units())
+	reference := uint64(referencePrice.Units())
+
+	lowerMultiplier := uint64(10_000 - bps)
+	upperMultiplier := uint64(10_000 + bps)
+
+	if !productGreaterThanOrEqual(
+		price, 10_000,
+		reference, lowerMultiplier,
+	) {
+		return ErrPriceOutsideBand
+	}
+
+	if !productLessThanOrEqual(
+		price, 10_000,
+		reference, upperMultiplier,
+	) {
+		return ErrPriceOutsideBand
+	}
+
+	return nil
+}
+
+func productGreaterThanOrEqual(
+	a, b, c, d uint64,
+) bool {
+	aHigh, aLow := bits.Mul64(a, b)
+	cHigh, cLow := bits.Mul64(c, d)
+
+	return aHigh > cHigh ||
+		(aHigh == cHigh && aLow >= cLow)
+}
+
+func productLessThanOrEqual(
+	a, b, c, d uint64,
+) bool {
+	aHigh, aLow := bits.Mul64(a, b)
+	cHigh, cLow := bits.Mul64(c, d)
+
+	return aHigh < cHigh ||
+		(aHigh == cHigh && aLow <= cLow)
 }

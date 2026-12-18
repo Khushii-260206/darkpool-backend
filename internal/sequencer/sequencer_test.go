@@ -188,13 +188,11 @@ func TestExecuteWithMatchingWorker(t *testing.T) {
 		return trades
 	}
 
-	// Two resting sells (commands 1 and 2), no trades.
 	if got := run(limitOrder(t, symbol, 1, 10, domain.OrderSideSell, 100, 5)); len(got) != 0 {
 		t.Fatalf("unexpected trades: %d", len(got))
 	}
 	run(limitOrder(t, symbol, 2, 11, domain.OrderSideSell, 101, 5))
 
-	// A buy sweeping both levels (command 3) produces trades 1 and 2.
 	trades := run(limitOrder(t, symbol, 3, 12, domain.OrderSideBuy, 101, 10))
 	if len(trades) != 2 {
 		t.Fatalf("got %d trades, want 2", len(trades))
@@ -212,10 +210,103 @@ func TestExecuteWithMatchingWorker(t *testing.T) {
 		t.Fatalf("state = %d, %d; want 3, 2", seq.LastSequence(), seq.LastTradeID())
 	}
 
-	// The next trade continues at ID 3 with command sequence 5.
 	run(limitOrder(t, symbol, 4, 10, domain.OrderSideSell, 100, 1))
 	trades = run(limitOrder(t, symbol, 5, 12, domain.OrderSideBuy, 100, 1))
 	if len(trades) != 1 || trades[0].ID() != 3 || trades[0].Sequence() != 5 {
 		t.Fatalf("got %+v, want one trade with ID 3 and sequence 5", trades)
+	}
+}
+
+func TestExecuteWithReferencePriceForwardsReferencePrice(t *testing.T) {
+	symbol := testSymbol(t)
+	reference, err := domain.NewPrice(symbol, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, err := New(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec := &fakeExecutor{}
+	_, err = seq.ExecuteWithReferencePrice(context.Background(), exec, nil, testTime, 3, 4, &reference)
+	if err != nil {
+		t.Fatalf("ExecuteWithReferencePrice() error = %v", err)
+	}
+	if exec.last.ReferencePrice == nil {
+		t.Fatal("reference price was not forwarded")
+	}
+	if exec.last.ReferencePrice.Units() != reference.Units() {
+		t.Errorf("reference price = %d, want %d", exec.last.ReferencePrice.Units(), reference.Units())
+	}
+	if exec.last.Sequence != 1 {
+		t.Errorf("sequence = %d, want 1", exec.last.Sequence)
+	}
+}
+
+func TestPriceBandRejectionConsumesSequenceButNoTradeIDs(t *testing.T) {
+	base, _ := domain.NewAsset("BTC", "Bitcoin", 8)
+	quote, _ := domain.NewAsset("USD", "US Dollar", 2)
+	symbol, err := domain.NewSymbolWithConfig("BTC-USD", base, quote, 1, 1, domain.SymbolConfig{
+		MinQuantity:  1,
+		MaxQuantity:  1_000_000,
+		PriceBandBPS: 100,
+		Status:       domain.SymbolStatusTrading,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := orderbook.NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine, err := matching.NewEngine(book)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := matching.NewWorker(engine, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = worker.Close() }()
+
+	reference, err := domain.NewPrice(symbol, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, _ := New(0, 0)
+	order := limitOrder(t, symbol, 1, 10, domain.OrderSideBuy, 1200, 5)
+	trades, err := seq.ExecuteWithReferencePrice(context.Background(), worker, order, testTime, 0, 0, &reference)
+	if !errors.Is(err, matching.ErrPriceOutsideBand) {
+		t.Fatalf("error = %v, want %v", err, matching.ErrPriceOutsideBand)
+	}
+	if len(trades) != 0 {
+		t.Fatalf("trades = %d, want 0", len(trades))
+	}
+	if seq.LastSequence() != 1 || seq.LastTradeID() != 0 {
+		t.Fatalf("state = %d, %d; want 1, 0", seq.LastSequence(), seq.LastTradeID())
+	}
+}
+
+func TestExecuteRejectsBandedSymbolWithoutReferencePrice(t *testing.T) {
+	base, _ := domain.NewAsset("BTC", "Bitcoin", 8)
+	quote, _ := domain.NewAsset("USD", "US Dollar", 2)
+	symbol, err := domain.NewSymbolWithConfig("BTC-USD", base, quote, 1, 1, domain.SymbolConfig{
+		MinQuantity:  1,
+		MaxQuantity:  1_000_000,
+		PriceBandBPS: 100,
+		Status:       domain.SymbolStatusTrading,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, _ := New(0, 0)
+	exec := &fakeExecutor{}
+	order := limitOrder(t, symbol, 1, 10, domain.OrderSideBuy, 1000, 5)
+	_, err = seq.Execute(context.Background(), exec, order, testTime, 0, 0)
+	if !errors.Is(err, ErrReferencePriceRequired) {
+		t.Fatalf("error = %v, want %v", err, ErrReferencePriceRequired)
+	}
+	if exec.calls != 0 || seq.LastSequence() != 0 {
+		t.Fatalf("calls = %d, sequence = %d; want 0, 0", exec.calls, seq.LastSequence())
 	}
 }

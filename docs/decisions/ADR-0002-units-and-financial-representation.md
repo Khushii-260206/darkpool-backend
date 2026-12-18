@@ -66,7 +66,32 @@ Basis points (BPS) are the canonical unit for price bands.
 
 Go and PostgreSQL must use the same unit and range. Percentage-based decimal storage is not used.
 
-The reference-price selection policy will be established before price-band enforcement is implemented.
+### 3.1 Price-band enforcement
+
+The matching engine validates every limit order against an explicit reference price supplied by the caller through `ExecutionMetadata.ReferencePrice`.
+
+- `PriceBandBPS == 0` disables price-band enforcement.
+- A non-zero price band requires a valid reference price.
+- The reference price must belong to the same symbol as the incoming order.
+- The caller is responsible for selecting and maintaining the freshness of the reference price.
+- The engine does not derive a reference price from the last trade or order book.
+- Market orders are exempt because they do not carry a limit price.
+
+The permitted price range is inclusive:
+
+- Lower bound: `reference_price × (10,000 - PriceBandBPS) / 10,000`
+- Upper bound: `reference_price × (10,000 + PriceBandBPS) / 10,000`
+
+Validation must use exact integer cross-multiplication without division:
+
+- `order_price × 10,000 >= reference_price × (10,000 - PriceBandBPS)`
+- `order_price × 10,000 <= reference_price × (10,000 + PriceBandBPS)`
+
+All intermediate arithmetic must be overflow-safe. Floating-point arithmetic and rounding are prohibited.
+
+Price-band validation occurs before matching or any order-book mutation. An out-of-band order is rejected without changing the incoming order or the book.
+
+A price-band rejection consumes the command sequence number if the command reaches the matching engine, but consumes no trade IDs because no trades are produced.
 
 ### 4. Enum representation
 

@@ -1287,3 +1287,212 @@ func TestEngineRejectsOrderWhenSymbolIsNotTrading(t *testing.T) {
 		}
 	}
 }
+
+func newPriceBandTestSetup(t *testing.T, bps uint32) (domain.Symbol, *orderbook.OrderBook, domain.Price) {
+	t.Helper()
+	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, err := domain.NewAsset("USDT", "Tether", 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	symbol, err := domain.NewSymbolWithConfig("BTC-USDT", base, quote, 1000, 100, domain.SymbolConfig{
+		MinQuantity:  100,
+		MaxQuantity:  1_000_000,
+		PriceBandBPS: bps,
+		Status:       domain.SymbolStatusTrading,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := orderbook.NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reference, err := domain.NewPrice(symbol, 60_000_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return symbol, book, reference
+}
+
+func TestEngineAcceptsInclusivePriceBandBoundaries(t *testing.T) {
+	tests := []struct {
+		name  string
+		price int64
+	}{
+		{"lower boundary", 59_400_000_000},
+		{"upper boundary", 60_600_000_000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			symbol, book, reference := newPriceBandTestSetup(t, 100)
+			_, _, account, _ := newMatchingTestSetup(t)
+			order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, tt.price, 100)
+			execution := newMatchingTestExecution()
+			execution.ReferencePrice = &reference
+			engine := newMatchingTestEngine(t, book)
+			_, err := engine.Process(order, execution)
+			if err != nil {
+				t.Fatalf("Process() error = %v, want nil", err)
+			}
+			if order.Status() != domain.OrderStatusOpen {
+				t.Errorf("status = %v, want OPEN", order.Status())
+			}
+			if _, exists := book.GetOrderSnapshot(order.ID()); !exists {
+				t.Error("accepted order was not added to book")
+			}
+		})
+	}
+}
+
+func TestEngineRejectsOrdersOutsidePriceBandWithoutMutation(t *testing.T) {
+	tests := []struct {
+		name  string
+		price int64
+	}{
+		{"below lower boundary", 59_399_999_000},
+		{"above upper boundary", 60_600_001_000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			symbol, book, reference := newPriceBandTestSetup(t, 100)
+			_, _, account, _ := newMatchingTestSetup(t)
+			order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, tt.price, 100)
+			execution := newMatchingTestExecution()
+			execution.ReferencePrice = &reference
+			engine := newMatchingTestEngine(t, book)
+			trades, err := engine.Process(order, execution)
+			if !errors.Is(err, ErrPriceOutsideBand) {
+				t.Fatalf("Process() error = %v, want %v", err, ErrPriceOutsideBand)
+			}
+			if len(trades) != 0 {
+				t.Errorf("trades = %d, want 0", len(trades))
+			}
+			if order.Status() != domain.OrderStatusNew {
+				t.Errorf("order status = %v, want NEW", order.Status())
+			}
+			if _, exists := book.GetOrderSnapshot(order.ID()); exists {
+				t.Error("rejected order was added to book")
+			}
+			if _, exists := book.BestBid(); exists {
+				t.Error("book was mutated: unexpected best bid")
+			}
+		})
+	}
+}
+
+func TestEngineRejectsMissingPriceBandReference(t *testing.T) {
+	symbol, book, _ := newPriceBandTestSetup(t, 100)
+	_, _, account, _ := newMatchingTestSetup(t)
+	order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, 60_000_000_000, 100)
+	engine := newMatchingTestEngine(t, book)
+	_, err := engine.Process(order, newMatchingTestExecution())
+	if !errors.Is(err, ErrInvalidPriceBandReference) {
+		t.Errorf("Process() error = %v, want %v", err, ErrInvalidPriceBandReference)
+	}
+	if order.Status() != domain.OrderStatusNew {
+		t.Errorf("order status = %v, want NEW", order.Status())
+	}
+	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
+		t.Error("order was added despite missing reference price")
+	}
+}
+
+func TestEnginePriceBandDisabledWithoutReference(t *testing.T) {
+	symbol, book, _ := newPriceBandTestSetup(t, 0)
+	_, _, account, _ := newMatchingTestSetup(t)
+	order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, 70_000_000_000, 100)
+	engine := newMatchingTestEngine(t, book)
+	_, err := engine.Process(order, newMatchingTestExecution())
+	if err != nil {
+		t.Fatalf("Process() error = %v, want nil when price band is disabled", err)
+	}
+	if order.Status() != domain.OrderStatusOpen {
+		t.Errorf("order status = %v, want OPEN", order.Status())
+	}
+}
+
+func TestEngineRejectsPriceBandReferenceFromDifferentSymbol(t *testing.T) {
+	symbol, book, _ := newPriceBandTestSetup(t, 100)
+	_, _, account, _ := newMatchingTestSetup(t)
+	otherBase, err := domain.NewAsset("ETH", "Ethereum", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote, err := domain.NewAsset("USDT", "Tether", 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSymbol, err := domain.NewSymbolWithConfig("ETH-USDT", otherBase, quote, 1000, 100, domain.SymbolConfig{
+		MinQuantity:  100,
+		MaxQuantity:  1_000_000,
+		PriceBandBPS: 100,
+		Status:       domain.SymbolStatusTrading,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reference, err := domain.NewPrice(otherSymbol, 60_000_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, 60_000_000_000, 100)
+	execution := newMatchingTestExecution()
+	execution.ReferencePrice = &reference
+	engine := newMatchingTestEngine(t, book)
+	_, err = engine.Process(order, execution)
+	if !errors.Is(err, ErrInvalidPriceBandReference) {
+		t.Fatalf("Process() error = %v, want %v", err, ErrInvalidPriceBandReference)
+	}
+	if order.Status() != domain.OrderStatusNew {
+		t.Errorf("order status = %v, want NEW", order.Status())
+	}
+	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
+		t.Error("order was added despite reference price belonging to another symbol")
+	}
+}
+
+func TestPriceBandProductComparisonsDoNotOverflow(t *testing.T) {
+	const max = ^uint64(0)
+	if !productGreaterThanOrEqual(max, 10_000, max, 9_900) {
+		t.Error("max*10000 should be >= max*9900")
+	}
+	if productGreaterThanOrEqual(max, 9_900, max, 10_000) {
+		t.Error("max*9900 should not be >= max*10000")
+	}
+	if !productLessThanOrEqual(max, 10_000, max, 10_100) {
+		t.Error("max*10000 should be <= max*10100")
+	}
+	if productLessThanOrEqual(max, 10_100, max, 10_000) {
+		t.Error("max*10100 should not be <= max*10000")
+	}
+}
+
+func TestEngineMarketOrderExemptFromPriceBand(t *testing.T) {
+	symbol, book, reference := newPriceBandTestSetup(t, 100)
+	_, _, account, _ := newMatchingTestSetup(t)
+	order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeMarket, 0, 100)
+	execution := newMatchingTestExecution()
+	execution.ReferencePrice = &reference
+	if _, err := newMatchingTestEngine(t, book).Process(order, execution); err != nil {
+		t.Fatalf("Process() error = %v, want nil", err)
+	}
+}
+
+func TestEnginePriceBandFullWidthAcceptsDoubleReference(t *testing.T) {
+	symbol, book, reference := newPriceBandTestSetup(t, 10_000)
+	_, _, account, _ := newMatchingTestSetup(t)
+	order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, 2*reference.Units(), 100)
+	execution := newMatchingTestExecution()
+	execution.ReferencePrice = &reference
+	if _, err := newMatchingTestEngine(t, book).Process(order, execution); err != nil {
+		t.Fatalf("Process() error = %v, want nil", err)
+	}
+	over := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, 2*reference.Units()+1000, 100)
+	if _, err := newMatchingTestEngine(t, book).Process(over, execution); !errors.Is(err, ErrPriceOutsideBand) {
+		t.Fatalf("Process() error = %v, want %v", err, ErrPriceOutsideBand)
+	}
+}

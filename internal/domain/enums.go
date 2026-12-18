@@ -2,12 +2,8 @@ package domain
 
 import "errors"
 
-// Explicit mappings between numeric Go enums and the lowercase string values
-// stored in PostgreSQL. Numeric enum values are never persisted (ADR-0002).
-
 var ErrInvalidOrderStatus = errors.New("order status is invalid")
 
-// DBValue returns the canonical PostgreSQL string for the OrderSide (see ADR-0002).
 func (v OrderSide) DBValue() (string, error) {
 	switch v {
 	case OrderSideBuy:
@@ -19,7 +15,6 @@ func (v OrderSide) DBValue() (string, error) {
 	}
 }
 
-// ParseOrderSide converts a canonical PostgreSQL string back into a OrderSide.
 func ParseOrderSide(s string) (OrderSide, error) {
 	switch s {
 	case "buy":
@@ -31,7 +26,6 @@ func ParseOrderSide(s string) (OrderSide, error) {
 	}
 }
 
-// DBValue returns the canonical PostgreSQL string for the OrderType (see ADR-0002).
 func (v OrderType) DBValue() (string, error) {
 	switch v {
 	case OrderTypeLimit:
@@ -43,7 +37,6 @@ func (v OrderType) DBValue() (string, error) {
 	}
 }
 
-// ParseOrderType converts a canonical PostgreSQL string back into a OrderType.
 func ParseOrderType(s string) (OrderType, error) {
 	switch s {
 	case "limit":
@@ -55,7 +48,6 @@ func ParseOrderType(s string) (OrderType, error) {
 	}
 }
 
-// DBValue returns the canonical PostgreSQL string for the TimeInForce (see ADR-0002).
 func (v TimeInForce) DBValue() (string, error) {
 	switch v {
 	case TimeInForceGTC:
@@ -69,7 +61,6 @@ func (v TimeInForce) DBValue() (string, error) {
 	}
 }
 
-// ParseTimeInForce converts a canonical PostgreSQL string back into a TimeInForce.
 func ParseTimeInForce(s string) (TimeInForce, error) {
 	switch s {
 	case "gtc":
@@ -83,7 +74,6 @@ func ParseTimeInForce(s string) (TimeInForce, error) {
 	}
 }
 
-// DBValue returns the canonical PostgreSQL string for the OrderStatus (see ADR-0002).
 func (v OrderStatus) DBValue() (string, error) {
 	switch v {
 	case OrderStatusNew:
@@ -105,7 +95,6 @@ func (v OrderStatus) DBValue() (string, error) {
 	}
 }
 
-// ParseOrderStatus converts a canonical PostgreSQL string back into a OrderStatus.
 func ParseOrderStatus(s string) (OrderStatus, error) {
 	switch s {
 	case "new":
@@ -127,7 +116,6 @@ func ParseOrderStatus(s string) (OrderStatus, error) {
 	}
 }
 
-// DBValue returns the canonical PostgreSQL string for the SymbolStatus (see ADR-0002).
 func (v SymbolStatus) DBValue() (string, error) {
 	switch v {
 	case SymbolStatusTrading:
@@ -141,7 +129,6 @@ func (v SymbolStatus) DBValue() (string, error) {
 	}
 }
 
-// ParseSymbolStatus converts a canonical PostgreSQL string back into a SymbolStatus.
 func ParseSymbolStatus(s string) (SymbolStatus, error) {
 	switch s {
 	case "trading":

@@ -11,13 +11,6 @@ var (
 	ErrNotionalOverflow       = errors.New("notional exceeds the supported integer range")
 )
 
-// QuoteNotional returns the trade notional in the quote asset's smallest units:
-//
-//	price_units * qty_units / 10^base_precision
-//
-// See ADR-0002 section 2. The product is computed with a wide intermediate.
-// The result is never rounded: an inexact division returns ErrInexactNotional
-// and a result above math.MaxInt64 returns ErrNotionalOverflow.
 func QuoteNotional(price Price, quantity Quantity) (Amount, error) {
 	if !price.IsValid() {
 		return Amount{}, ErrInvalidPrice

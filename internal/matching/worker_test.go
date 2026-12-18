@@ -81,8 +81,6 @@ func TestWorkerRejectsNilContext(t *testing.T) {
 		}
 	}()
 
-	// A nil interface value avoids a literal nil Context (SA1012) while still
-	// exercising the ErrNilContext path.
 	var nilCtx context.Context
 	_, err = worker.Submit(nilCtx, new(domain.Order), ExecutionMetadata{})
 	if !errors.Is(err, ErrNilContext) {
