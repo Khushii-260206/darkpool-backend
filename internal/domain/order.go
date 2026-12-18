@@ -305,6 +305,7 @@ var (
 	ErrOrderOverfill               = errors.New("order fill exceeds remaining quantity")
 	ErrOrderNotCancellable         = errors.New("order is not in a cancellable state")
 	ErrInvalidOrderTransition      = errors.New("invalid order status transition")
+	ErrPostOnlyRequiresGTC         = errors.New("post-only orders must use GTC")
 )
 
 func NewOrder(
@@ -357,6 +358,9 @@ func NewOrder(
 	}
 	if postOnly && orderType != OrderTypeLimit {
 		return Order{}, ErrPostOnlyRequiresLimit
+	}
+	if postOnly && timeInForce != TimeInForceGTC {
+		return Order{}, ErrPostOnlyRequiresGTC
 	}
 	if orderType == OrderTypeMarket &&
 		timeInForce != TimeInForceIOC &&

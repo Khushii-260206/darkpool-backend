@@ -99,6 +99,14 @@ func (e *Engine) Process(
 	if !incoming.TimeInForce().IsValid() {
 		return nil, ErrInvalidOrderTIF
 	}
+	if incoming.PostOnly() {
+		if incoming.Type() != domain.OrderTypeLimit {
+			return nil, domain.ErrPostOnlyRequiresLimit
+		}
+		if incoming.TimeInForce() != domain.TimeInForceGTC {
+			return nil, domain.ErrPostOnlyRequiresGTC
+		}
+	}
 	if incoming.Type() == domain.OrderTypeLimit {
 		price, exists := incoming.Price()
 		if !exists || !price.IsValid() || price.Symbol() != incoming.Symbol() {
@@ -107,9 +115,6 @@ func (e *Engine) Process(
 	}
 	if err := validatePriceBand(incoming, execution.ReferencePrice); err != nil {
 		return nil, err
-	}
-	if incoming.Type() == domain.OrderTypeMarket && incoming.PostOnly() {
-		return nil, ErrInvalidOrderTIF
 	}
 	if incoming.PostOnly() && e.wouldCross(incoming) {
 		return nil, ErrPostOnlyWouldTrade

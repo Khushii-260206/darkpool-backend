@@ -93,6 +93,17 @@ Price-band validation occurs before matching or any order-book mutation. An out-
 
 A price-band rejection consumes the command sequence number if the command reaches the matching engine, but consumes no trade IDs because no trades are produced.
 
+### 3.2 Post-only order policy
+
+Post-only orders must be limit orders with GTC time-in-force.
+
+- Limit + GTC + post-only is valid.
+- Limit + IOC/FOK + post-only is invalid.
+- Market + post-only is invalid.
+- Non-post-only orders retain their existing time-in-force rules.
+
+The Go domain constructor enforces this policy before an order is created. PostgreSQL enforces the same invariant through the `orders_post_only_gtc` constraint.
+
 ### 4. Enum representation
 
 Go domain enums remain typed numeric enums.

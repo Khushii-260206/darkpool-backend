@@ -962,3 +962,39 @@ func TestNewOrderRejectsNonTradingSymbol(t *testing.T) {
 		})
 	}
 }
+
+func TestNewOrderPostOnlyTimeInForce(t *testing.T) {
+	accountID, symbol, quantity, price := newOrderTestData(t)
+	tests := []struct {
+		name      string
+		orderType OrderType
+		tif       TimeInForce
+		postOnly  bool
+		wantErr   error
+	}{
+		{"limit GTC post-only", OrderTypeLimit, TimeInForceGTC, true, nil},
+		{"limit IOC post-only", OrderTypeLimit, TimeInForceIOC, true, ErrPostOnlyRequiresGTC},
+		{"limit FOK post-only", OrderTypeLimit, TimeInForceFOK, true, ErrPostOnlyRequiresGTC},
+		{"limit GTC regular", OrderTypeLimit, TimeInForceGTC, false, nil},
+		{"limit IOC regular", OrderTypeLimit, TimeInForceIOC, false, nil},
+		{"limit FOK regular", OrderTypeLimit, TimeInForceFOK, false, nil},
+		{"market GTC post-only", OrderTypeMarket, TimeInForceGTC, true, ErrPostOnlyRequiresLimit},
+		{"market IOC post-only", OrderTypeMarket, TimeInForceIOC, true, ErrPostOnlyRequiresLimit},
+		{"market FOK post-only", OrderTypeMarket, TimeInForceFOK, true, ErrPostOnlyRequiresLimit},
+		{"market GTC regular", OrderTypeMarket, TimeInForceGTC, false, ErrMarketOrderRequiresIOC},
+		{"market IOC regular", OrderTypeMarket, TimeInForceIOC, false, nil},
+		{"market FOK regular", OrderTypeMarket, TimeInForceFOK, false, nil},
+	}
+	for i, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var orderPrice *Price
+			if tt.orderType == OrderTypeLimit {
+				orderPrice = &price
+			}
+			_, err := NewOrder(OrderID(i+1), "client-"+tt.name, accountID, symbol, OrderSideBuy, tt.orderType, tt.tif, orderPrice, quantity, tt.postOnly, int64(i+1), time.Date(2026, time.December, 1, 12, 0, 0, 0, time.UTC))
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("NewOrder() error = %v, want %v", err, tt.wantErr)
+			}
+		})
+	}
+}

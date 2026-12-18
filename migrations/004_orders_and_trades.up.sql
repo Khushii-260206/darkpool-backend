@@ -42,8 +42,8 @@ CREATE TABLE orders (
         ),
     CONSTRAINT orders_valid_filled_qty
         CHECK (filled_qty >= 0 AND filled_qty <= qty),
-    CONSTRAINT orders_post_only_limit
-        CHECK (NOT post_only OR type = 'limit'),
+    CONSTRAINT orders_post_only_gtc
+        CHECK (NOT post_only OR (type = 'limit' AND tif = 'gtc')),
     CONSTRAINT orders_market_tif
         CHECK (type <> 'market' OR tif IN ('ioc', 'fok'))
 );
