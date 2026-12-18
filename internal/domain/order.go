@@ -343,6 +343,9 @@ func NewOrder(
 	if !symbol.IsValid() {
 		return Order{}, ErrInvalidOrderSymbol
 	}
+	if !symbol.IsTrading() {
+		return Order{}, ErrSymbolNotTrading
+	}
 	if !side.IsValid() {
 		return Order{}, ErrInvalidOrderSide
 	}

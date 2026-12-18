@@ -926,3 +926,39 @@ func TestOrderMutationMethodsHandleNilReceiver(t *testing.T) {
 		t.Errorf("ApplyFill() error = %v, want %v", err, ErrOrderNotFillable)
 	}
 }
+
+func TestNewOrderRejectsNonTradingSymbol(t *testing.T) {
+	accountID, symbol, quantity, price := newOrderTestData(t)
+
+	statuses := []struct {
+		name   string
+		status SymbolStatus
+	}{
+		{"halted", SymbolStatusHalted},
+		{"disabled", SymbolStatusDisabled},
+	}
+
+	for _, tc := range statuses {
+		t.Run(tc.name, func(t *testing.T) {
+			nonTradingSymbol, err := NewSymbolWithConfig(symbol.Code(), symbol.BaseAsset(), symbol.QuoteAsset(), symbol.TickSize(), symbol.LotSize(), SymbolConfig{MinQuantity: symbol.MinQuantity(), MaxQuantity: symbol.MaxQuantity(), PriceBandBPS: symbol.PriceBandBPS(), Status: tc.status})
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			nonTradingQuantity, err := NewQuantity(nonTradingSymbol, quantity.Units())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			nonTradingPrice, err := NewPrice(nonTradingSymbol, price.Units())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_, err = NewOrder(OrderID(999), "status-test", accountID, nonTradingSymbol, OrderSideBuy, OrderTypeLimit, TimeInForceGTC, &nonTradingPrice, nonTradingQuantity, false, 1, time.Now())
+			if !errors.Is(err, ErrSymbolNotTrading) {
+				t.Fatalf("expected ErrSymbolNotTrading, got %v", err)
+			}
+		})
+	}
+}

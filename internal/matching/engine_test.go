@@ -1250,3 +1250,40 @@ func TestEngineDoesNotPartiallyMutateBookWhenTradeIDOverflows(t *testing.T) {
 		t.Error("maker orders were mutated despite the failed operation")
 	}
 }
+
+func TestEngineRejectsOrderWhenSymbolIsNotTrading(t *testing.T) {
+	symbol, _, account, _ := newMatchingTestSetup(t)
+	order := newMatchingTestOrder(t, symbol, account, domain.OrderSideBuy, domain.OrderTypeLimit, 60_000_000_000, 100)
+
+	for _, status := range []domain.SymbolStatus{domain.SymbolStatusHalted, domain.SymbolStatusDisabled} {
+		haltedSymbol, err := domain.NewSymbolWithConfig(symbol.Code(), symbol.BaseAsset(), symbol.QuoteAsset(),
+			symbol.TickSize(), symbol.LotSize(), domain.SymbolConfig{
+				MinQuantity:  symbol.MinQuantity(),
+				MaxQuantity:  symbol.MaxQuantity(),
+				PriceBandBPS: symbol.PriceBandBPS(),
+				Status:       status,
+			})
+		if err != nil {
+			t.Fatal(err)
+		}
+		book, err := orderbook.NewOrderBook(haltedSymbol)
+		if err != nil {
+			t.Fatal(err)
+		}
+		engine := newMatchingTestEngine(t, book)
+
+		trades, err := engine.Process(order, newMatchingTestExecution())
+		if !errors.Is(err, domain.ErrSymbolNotTrading) {
+			t.Errorf("status %v: error = %v, want %v", status, err, domain.ErrSymbolNotTrading)
+		}
+		if len(trades) != 0 {
+			t.Errorf("status %v: trades = %d, want 0", status, len(trades))
+		}
+		if order.Status() != domain.OrderStatusNew {
+			t.Errorf("status %v: order mutated to %v", status, order.Status())
+		}
+		if _, exists := book.GetOrderSnapshot(order.ID()); exists {
+			t.Errorf("status %v: order was added to the book", status)
+		}
+	}
+}

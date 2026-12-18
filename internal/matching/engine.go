@@ -77,6 +77,9 @@ func (e *Engine) Process(
 	if incoming.Status() != domain.OrderStatusNew {
 		return nil, ErrInvalidOrderStatus
 	}
+	if !e.book.Symbol().IsTrading() {
+		return nil, domain.ErrSymbolNotTrading
+	}
 	if incoming.Symbol() != e.book.Symbol() {
 		return nil, ErrOrderSymbolMismatch
 	}

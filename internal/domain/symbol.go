@@ -19,6 +19,7 @@ var (
 	ErrInvalidMaxQuantity  = errors.New("maximum quantity must be at least minimum quantity and aligned to lot size")
 	ErrInvalidPriceBand    = errors.New("price band must not exceed 100 percent")
 	ErrInvalidSymbolStatus = errors.New("symbol status is invalid")
+	ErrSymbolNotTrading    = errors.New("symbol is not accepting new orders")
 )
 
 const MaxSymbolCodeLength = 32
