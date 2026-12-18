@@ -81,8 +81,10 @@ func TestWorkerRejectsNilContext(t *testing.T) {
 		}
 	}()
 
-	//nolint:staticcheck // Intentionally passing nil to test ErrNilContext handling.
-	_, err = worker.Submit(nil, new(domain.Order), ExecutionMetadata{})
+	// A nil interface value avoids a literal nil Context (SA1012) while still
+	// exercising the ErrNilContext path.
+	var nilCtx context.Context
+	_, err = worker.Submit(nilCtx, new(domain.Order), ExecutionMetadata{})
 	if !errors.Is(err, ErrNilContext) {
 		t.Errorf("Submit() error = %v, want %v", err, ErrNilContext)
 	}
@@ -606,13 +608,11 @@ func TestWorkerSupportsConcurrentCloseCalls(t *testing.T) {
 	start := make(chan struct{})
 	errs := make(chan error, closeCount)
 
-	for i := 0; i < closeCount; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range closeCount {
+		wg.Go(func() {
 			<-start
 			errs <- worker.Close()
-		}()
+		})
 	}
 
 	close(start)
