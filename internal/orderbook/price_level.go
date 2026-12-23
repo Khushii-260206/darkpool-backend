@@ -58,7 +58,7 @@ func (p *PriceLevel) IsEmpty() bool {
 	return p.OrderCount() == 0
 }
 
-func (p *PriceLevel) AddOrder(order *domain.Order) error {
+func (p *PriceLevel) addOrder(order *domain.Order) error {
 	if order == nil {
 		return ErrNilOrder
 	}
@@ -102,7 +102,7 @@ func (p *PriceLevel) AddOrder(order *domain.Order) error {
 	return nil
 }
 
-func (p *PriceLevel) FirstOrder() (*domain.Order, bool) {
+func (p *PriceLevel) firstOrder() (*domain.Order, bool) {
 	if p == nil || p.orders == nil {
 		return nil, false
 	}
@@ -146,7 +146,7 @@ func (p *PriceLevel) snapshots() ([]OrderSnapshot, error) {
 	return snapshots, nil
 }
 
-func (p *PriceLevel) RemoveFirstOrder() (*domain.Order, bool) {
+func (p *PriceLevel) removeFirstOrder() (*domain.Order, bool) {
 	if p == nil || p.orders == nil {
 		return nil, false
 	}
@@ -162,7 +162,7 @@ func (p *PriceLevel) RemoveFirstOrder() (*domain.Order, bool) {
 	return order, true
 }
 
-func (p *PriceLevel) RemoveOrder(id domain.OrderID) (*domain.Order, bool) {
+func (p *PriceLevel) removeOrder(id domain.OrderID) (*domain.Order, bool) {
 	if p == nil || p.orders == nil || !id.IsValid() {
 		return nil, false
 	}

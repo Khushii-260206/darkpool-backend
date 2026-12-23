@@ -233,7 +233,7 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	if level == nil {
 		return ErrOrderNotFound
 	}
-	removed, found := level.RemoveOrder(id)
+	removed, found := level.removeOrder(id)
 	if !found || removed != order {
 		return ErrOrderNotFound
 	}
@@ -273,7 +273,7 @@ func (o *OrderBook) RemoveFilledOrder(id domain.OrderID) error {
 	if level == nil {
 		return ErrOrderNotFound
 	}
-	removed, found := level.RemoveOrder(id)
+	removed, found := level.removeOrder(id)
 	if !found || removed != order {
 		return ErrOrderNotFound
 	}
@@ -306,25 +306,26 @@ func (o *OrderBook) AddOrder(order *domain.Order) error {
 	if order == nil {
 		return ErrNilOrder
 	}
-	status := order.Status()
+	ownedOrder := *order
+	status := ownedOrder.Status()
 	if status != domain.OrderStatusOpen &&
 		status != domain.OrderStatusPartiallyFilled {
 		return ErrInvalidRestingStatus
 	}
-	if err := o.validateOrder(order, status); err != nil {
+	if err := o.validateOrder(&ownedOrder, status); err != nil {
 		return err
 	}
-	if order.Type() != domain.OrderTypeLimit {
+	if ownedOrder.Type() != domain.OrderTypeLimit {
 		return ErrInvalidOrderType
 	}
-	price, hasPrice := order.Price()
+	price, hasPrice := ownedOrder.Price()
 	if !hasPrice {
 		return ErrInvalidOrderType
 	}
-	if order.Side() == domain.OrderSideBuy {
-		return o.addBid(order, price)
+	if ownedOrder.Side() == domain.OrderSideBuy {
+		return o.addBid(&ownedOrder, price)
 	}
-	return o.addAsk(order, price)
+	return o.addAsk(&ownedOrder, price)
 }
 
 func (o *OrderBook) removeBidLevel(priceUnits int64) {
@@ -343,7 +344,7 @@ func (o *OrderBook) addBid(
 ) error {
 	priceUnits := price.Units()
 	if level, exists := o.bidLevels[priceUnits]; exists {
-		if err := level.AddOrder(order); err != nil {
+		if err := level.addOrder(order); err != nil {
 			return err
 		}
 		o.orders[order.ID()] = order
@@ -353,7 +354,7 @@ func (o *OrderBook) addBid(
 	if err != nil {
 		return err
 	}
-	if err := level.AddOrder(order); err != nil {
+	if err := level.addOrder(order); err != nil {
 		return err
 	}
 	insertAt := len(o.bids)
@@ -387,7 +388,7 @@ func (o *OrderBook) addAsk(
 ) error {
 	priceUnits := price.Units()
 	if level, exists := o.askLevels[priceUnits]; exists {
-		if err := level.AddOrder(order); err != nil {
+		if err := level.addOrder(order); err != nil {
 			return err
 		}
 		o.orders[order.ID()] = order
@@ -397,7 +398,7 @@ func (o *OrderBook) addAsk(
 	if err != nil {
 		return err
 	}
-	if err := level.AddOrder(order); err != nil {
+	if err := level.addOrder(order); err != nil {
 		return err
 	}
 	insertAt := len(o.asks)
@@ -423,12 +424,12 @@ func (b *OrderBook) BestOpposingOrder(
 		if len(b.asks) == 0 {
 			return nil, false
 		}
-		return b.asks[0].FirstOrder()
+		return b.asks[0].firstOrder()
 	case domain.OrderSideSell:
 		if len(b.bids) == 0 {
 			return nil, false
 		}
-		return b.bids[0].FirstOrder()
+		return b.bids[0].firstOrder()
 	default:
 		return nil, false
 	}

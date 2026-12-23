@@ -215,9 +215,6 @@ func TestEngineMatchesAtMakerPrice(t *testing.T) {
 	if taker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", taker.Status())
 	}
-	if maker.Status() != domain.OrderStatusFilled {
-		t.Errorf("maker status = %v, want FILLED", maker.Status())
-	}
 	if _, exists := book.GetOrderSnapshot(maker.ID()); exists {
 		t.Error("filled maker remains in order book")
 	}
@@ -248,11 +245,15 @@ func TestEnginePartiallyFillsMaker(t *testing.T) {
 	if len(trades) != 1 {
 		t.Fatalf("trade count = %d, want 1", len(trades))
 	}
-	if maker.Status() != domain.OrderStatusPartiallyFilled {
-		t.Errorf("maker status = %v, want PARTIALLY_FILLED", maker.Status())
+	snapshot, exists := book.GetOrderSnapshot(maker.ID())
+	if !exists {
+		t.Fatal("partially filled maker should remain in book")
 	}
-	if maker.RemainingQuantity() != 600 {
-		t.Errorf("maker remaining = %d, want 600", maker.RemainingQuantity())
+	if snapshot.Status != domain.OrderStatusPartiallyFilled {
+		t.Errorf("maker status = %v, want PARTIALLY_FILLED", snapshot.Status)
+	}
+	if snapshot.RemainingQuantity != 600 {
+		t.Errorf("maker remaining = %d, want 600", snapshot.RemainingQuantity)
 	}
 	if taker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", taker.Status())
@@ -623,8 +624,8 @@ func TestEngineMatchesMultiplePriceLevels(t *testing.T) {
 	if snapshot.RemainingQuantity != 500 {
 		t.Errorf("higher ask remaining = %d, want 500", snapshot.RemainingQuantity)
 	}
-	if higherAsk.Status() != domain.OrderStatusPartiallyFilled {
-		t.Errorf("higher ask status = %v, want PARTIALLY_FILLED", higherAsk.Status())
+	if snapshot.Status != domain.OrderStatusPartiallyFilled {
+		t.Errorf("higher ask status = %v, want PARTIALLY_FILLED", snapshot.Status)
 	}
 }
 
@@ -667,14 +668,18 @@ func TestEnginePreservesFIFOAtSamePrice(t *testing.T) {
 	if trades[1].MakerOrderID() != secondMaker.ID() {
 		t.Error("second trade should execute against newer maker")
 	}
-	if firstMaker.Status() != domain.OrderStatusFilled {
-		t.Errorf("first maker status = %v, want FILLED", firstMaker.Status())
+	if _, exists := book.GetOrderSnapshot(firstMaker.ID()); exists {
+		t.Error("filled first maker should be removed from book")
 	}
-	if secondMaker.Status() != domain.OrderStatusPartiallyFilled {
-		t.Errorf("second maker status = %v, want PARTIALLY_FILLED", secondMaker.Status())
+	secondSnapshot, exists := book.GetOrderSnapshot(secondMaker.ID())
+	if !exists {
+		t.Fatal("partially filled second maker should remain in book")
 	}
-	if secondMaker.RemainingQuantity() != 300 {
-		t.Errorf("second maker remaining = %d, want 300", secondMaker.RemainingQuantity())
+	if secondSnapshot.Status != domain.OrderStatusPartiallyFilled {
+		t.Errorf("second maker status = %v, want PARTIALLY_FILLED", secondSnapshot.Status)
+	}
+	if secondSnapshot.RemainingQuantity != 300 {
+		t.Errorf("second maker remaining = %d, want 300", secondSnapshot.RemainingQuantity)
 	}
 	if taker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", taker.Status())
@@ -716,9 +721,6 @@ func TestEngineMatchesAgainstPreviouslyPartiallyFilledMaker(t *testing.T) {
 	}
 	if trades[0].MakerOrderID() != maker.ID() {
 		t.Error("trade should execute against partially filled maker")
-	}
-	if maker.Status() != domain.OrderStatusFilled {
-		t.Errorf("maker status = %v, want FILLED", maker.Status())
 	}
 	if secondTaker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", secondTaker.Status())
@@ -810,8 +812,12 @@ func TestEngineSellMatchesHighestBidFirst(t *testing.T) {
 	if trades[1].Price().Units() != 60_000_000_000 {
 		t.Error("second trade has incorrect price")
 	}
-	if lowerBid.RemainingQuantity() != 500 {
-		t.Errorf("lower bid remaining = %d, want 500", lowerBid.RemainingQuantity())
+	snapshot, exists := book.GetOrderSnapshot(lowerBid.ID())
+	if !exists {
+		t.Fatal("lower bid should remain in book")
+	}
+	if snapshot.RemainingQuantity != 500 {
+		t.Errorf("lower bid remaining = %d, want 500", snapshot.RemainingQuantity)
 	}
 	if taker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", taker.Status())
@@ -1108,9 +1114,6 @@ func TestEngineFOKExecutesWithSufficientLiquidity(t *testing.T) {
 	if taker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", taker.Status())
 	}
-	if maker.Status() != domain.OrderStatusFilled {
-		t.Errorf("maker status = %v, want FILLED", maker.Status())
-	}
 	if _, exists := book.GetOrderSnapshot(maker.ID()); exists {
 		t.Error("filled maker should be removed from book")
 	}
@@ -1196,11 +1199,11 @@ func TestEngineFOKMatchesMultiplePriceLevels(t *testing.T) {
 	if taker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", taker.Status())
 	}
-	if firstMaker.Status() != domain.OrderStatusFilled {
-		t.Errorf("first maker status = %v, want FILLED", firstMaker.Status())
+	if _, exists := book.GetOrderSnapshot(firstMaker.ID()); exists {
+		t.Error("filled first maker should be removed from book")
 	}
-	if secondMaker.Status() != domain.OrderStatusFilled {
-		t.Errorf("second maker status = %v, want FILLED", secondMaker.Status())
+	if _, exists := book.GetOrderSnapshot(secondMaker.ID()); exists {
+		t.Error("filled second maker should be removed from book")
 	}
 }
 

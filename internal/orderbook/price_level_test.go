@@ -170,7 +170,7 @@ func TestPriceLevelIsEmpty(t *testing.T) {
 func TestPriceLevelAddOrder(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
 	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
-	if err := level.AddOrder(order); err != nil {
+	if err := level.addOrder(order); err != nil {
 		t.Fatalf("AddOrder() error = %v", err)
 	}
 	if level.OrderCount() != 1 {
@@ -183,7 +183,7 @@ func TestPriceLevelAddOrder(t *testing.T) {
 
 func TestPriceLevelAddOrderRejectsNil(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
-	err := level.AddOrder(nil)
+	err := level.addOrder(nil)
 	if !errors.Is(err, ErrNilOrder) {
 		t.Errorf("AddOrder(nil) error = %v, want %v", err, ErrNilOrder)
 	}
@@ -195,7 +195,7 @@ func TestPriceLevelAddOrderRejectsNil(t *testing.T) {
 func TestPriceLevelAddOrderRejectsMarketOrder(t *testing.T) {
 	symbol, _, level := newPriceLevelTestData(t)
 	order := newPriceLevelTestMarketOrder(t, symbol, domain.OrderSideBuy)
-	err := level.AddOrder(order)
+	err := level.addOrder(order)
 	if !errors.Is(err, ErrInvalidRestingOrder) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingOrder)
 	}
@@ -228,7 +228,7 @@ func TestPriceLevelAddOrderRejectsDifferentSymbol(t *testing.T) {
 		otherPrice,
 		domain.OrderSideBuy,
 	)
-	err = level.AddOrder(order)
+	err = level.addOrder(order)
 	if !errors.Is(err, ErrOrderSymbolMismatch) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrOrderSymbolMismatch)
 	}
@@ -249,7 +249,7 @@ func TestPriceLevelAddOrderRejectsDifferentPrice(t *testing.T) {
 		differentPrice,
 		domain.OrderSideBuy,
 	)
-	err = level.AddOrder(order)
+	err = level.addOrder(order)
 	if !errors.Is(err, ErrOrderPriceMismatch) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrOrderPriceMismatch)
 	}
@@ -267,7 +267,7 @@ func TestPriceLevelAddOrderRejectsNewOrder(t *testing.T) {
 		domain.OrderSideBuy,
 		100,
 	)
-	err := level.AddOrder(order)
+	err := level.addOrder(order)
 	if !errors.Is(err, ErrInvalidRestingStatus) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
 	}
@@ -298,7 +298,7 @@ func TestPriceLevelAddPartiallyFilledOrder(t *testing.T) {
 	if order.Status() != domain.OrderStatusPartiallyFilled {
 		t.Fatalf("status = %v, want PARTIALLY_FILLED", order.Status())
 	}
-	if err := level.AddOrder(order); err != nil {
+	if err := level.addOrder(order); err != nil {
 		t.Fatalf("AddOrder() rejected partially filled order: %v", err)
 	}
 	if level.OrderCount() != 1 {
@@ -312,10 +312,10 @@ func TestPriceLevelAddPartiallyFilledOrder(t *testing.T) {
 func TestPriceLevelAddOrderRejectsDuplicate(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
 	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
-	if err := level.AddOrder(order); err != nil {
+	if err := level.addOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	err := level.AddOrder(order)
+	err := level.addOrder(order)
 	if !errors.Is(err, ErrDuplicateOrder) {
 		t.Errorf("second AddOrder() error = %v, want %v", err, ErrDuplicateOrder)
 	}
@@ -337,7 +337,7 @@ func TestPriceLevelAddOrderRejectsFilledOrder(t *testing.T) {
 	if order.Status() != domain.OrderStatusFilled {
 		t.Fatalf("status = %v, want FILLED", order.Status())
 	}
-	err = level.AddOrder(order)
+	err = level.addOrder(order)
 	if !errors.Is(err, ErrInvalidRestingStatus) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
 	}
@@ -352,7 +352,7 @@ func TestPriceLevelAddOrderRejectsCancelledOrder(t *testing.T) {
 	if err := order.Cancel(); err != nil {
 		t.Fatal(err)
 	}
-	err := level.AddOrder(order)
+	err := level.addOrder(order)
 	if !errors.Is(err, ErrInvalidRestingStatus) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrInvalidRestingStatus)
 	}
@@ -365,7 +365,7 @@ func TestPriceLevelAddOrderRejectsCorruptExistingEntry(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
 	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	level.orders.PushBack("not an order")
-	err := level.AddOrder(order)
+	err := level.addOrder(order)
 	if !errors.Is(err, ErrCorruptPriceLevelOrder) {
 		t.Errorf("AddOrder() error = %v, want %v", err, ErrCorruptPriceLevelOrder)
 	}
@@ -376,7 +376,7 @@ func TestPriceLevelAddOrderRejectsCorruptExistingEntry(t *testing.T) {
 
 func TestPriceLevelFirstOrderEmpty(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
-	order, ok := level.FirstOrder()
+	order, ok := level.firstOrder()
 	if ok {
 		t.Error("FirstOrder() found an order in an empty level")
 	}
@@ -388,10 +388,10 @@ func TestPriceLevelFirstOrderEmpty(t *testing.T) {
 func TestPriceLevelFirstOrder(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
 	order := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
-	if err := level.AddOrder(order); err != nil {
+	if err := level.addOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	first, ok := level.FirstOrder()
+	first, ok := level.firstOrder()
 	if !ok {
 		t.Fatal("FirstOrder() did not find the inserted order")
 	}
@@ -406,11 +406,11 @@ func TestPriceLevelMaintainsFIFOOrder(t *testing.T) {
 	orderB := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	orderC := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	for _, order := range []*domain.Order{orderA, orderB, orderC} {
-		if err := level.AddOrder(order); err != nil {
+		if err := level.addOrder(order); err != nil {
 			t.Fatal(err)
 		}
 	}
-	first, ok := level.FirstOrder()
+	first, ok := level.firstOrder()
 	if !ok {
 		t.Fatal("FirstOrder() did not find an order")
 	}
@@ -424,7 +424,7 @@ func TestPriceLevelMaintainsFIFOOrder(t *testing.T) {
 
 func TestPriceLevelRemoveFirstOrderEmpty(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
-	order, ok := level.RemoveFirstOrder()
+	order, ok := level.removeFirstOrder()
 	if ok {
 		t.Error("RemoveFirstOrder() found an order in an empty level")
 	}
@@ -442,11 +442,11 @@ func TestPriceLevelRemoveFirstOrder(t *testing.T) {
 	orderB := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	orderC := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	for _, order := range []*domain.Order{orderA, orderB, orderC} {
-		if err := level.AddOrder(order); err != nil {
+		if err := level.addOrder(order); err != nil {
 			t.Fatal(err)
 		}
 	}
-	removed, ok := level.RemoveFirstOrder()
+	removed, ok := level.removeFirstOrder()
 	if !ok {
 		t.Fatal("RemoveFirstOrder() did not remove an order")
 	}
@@ -456,7 +456,7 @@ func TestPriceLevelRemoveFirstOrder(t *testing.T) {
 	if level.OrderCount() != 2 {
 		t.Errorf("OrderCount() = %d, want 2", level.OrderCount())
 	}
-	first, ok := level.FirstOrder()
+	first, ok := level.firstOrder()
 	if !ok || first != orderB {
 		t.Error("second order should become first after removal")
 	}
@@ -467,17 +467,17 @@ func TestPriceLevelRemoveFirstOrderPreservesRemainingOrders(t *testing.T) {
 	symbol, price, level := newPriceLevelTestData(t)
 	orderA := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	orderB := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
-	if err := level.AddOrder(orderA); err != nil {
+	if err := level.addOrder(orderA); err != nil {
 		t.Fatal(err)
 	}
-	if err := level.AddOrder(orderB); err != nil {
+	if err := level.addOrder(orderB); err != nil {
 		t.Fatal(err)
 	}
-	removed, ok := level.RemoveFirstOrder()
+	removed, ok := level.removeFirstOrder()
 	if !ok || removed != orderA {
 		t.Fatal("expected first order to be removed")
 	}
-	first, ok := level.FirstOrder()
+	first, ok := level.firstOrder()
 	if !ok || first != orderB {
 		t.Fatal("remaining order was not preserved")
 	}
@@ -492,11 +492,11 @@ func TestPriceLevelRemoveOrder(t *testing.T) {
 	second := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	third := newOpenLimitOrder(t, symbol, price, domain.OrderSideBuy)
 	for _, order := range []*domain.Order{first, second, third} {
-		if err := level.AddOrder(order); err != nil {
+		if err := level.addOrder(order); err != nil {
 			t.Fatal(err)
 		}
 	}
-	removed, ok := level.RemoveOrder(second.ID())
+	removed, ok := level.removeOrder(second.ID())
 	if !ok {
 		t.Fatal("RemoveOrder() failed to remove second order")
 	}
@@ -506,15 +506,15 @@ func TestPriceLevelRemoveOrder(t *testing.T) {
 	if level.OrderCount() != 2 {
 		t.Errorf("OrderCount() = %d, want 2", level.OrderCount())
 	}
-	next, ok := level.FirstOrder()
+	next, ok := level.firstOrder()
 	if !ok || next != first {
 		t.Error("first order should remain at the front")
 	}
-	removed, ok = level.RemoveOrder(third.ID())
+	removed, ok = level.removeOrder(third.ID())
 	if !ok || removed != third {
 		t.Error("RemoveOrder() failed to remove third order")
 	}
-	next, ok = level.FirstOrder()
+	next, ok = level.firstOrder()
 	if !ok || next != first {
 		t.Error("first order should still be at the front")
 	}
@@ -522,7 +522,7 @@ func TestPriceLevelRemoveOrder(t *testing.T) {
 
 func TestPriceLevelRemoveOrderNotFound(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
-	removed, ok := level.RemoveOrder(domain.OrderID(999999999))
+	removed, ok := level.removeOrder(domain.OrderID(999999999))
 	if ok {
 		t.Error("RemoveOrder() should return false for nonexistent order")
 	}
@@ -542,10 +542,10 @@ func TestPriceLevelRemoveOrderRejectsInvalidID(t *testing.T) {
 		price,
 		domain.OrderSideBuy,
 	)
-	if err := level.AddOrder(order); err != nil {
+	if err := level.addOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	removed, ok := level.RemoveOrder(domain.OrderID(0))
+	removed, ok := level.removeOrder(domain.OrderID(0))
 	if ok || removed != nil {
 		t.Error("RemoveOrder() should reject invalid order ID")
 	}
@@ -565,16 +565,16 @@ func TestNilPriceLevelMethods(t *testing.T) {
 	if !level.IsEmpty() {
 		t.Error("IsEmpty() on nil receiver should return true")
 	}
-	if err := level.AddOrder(nil); !errors.Is(err, ErrNilOrder) {
+	if err := level.addOrder(nil); !errors.Is(err, ErrNilOrder) {
 		t.Errorf("AddOrder(nil) on nil receiver = %v, want %v", err, ErrNilOrder)
 	}
-	if order, ok := level.FirstOrder(); ok || order != nil {
+	if order, ok := level.firstOrder(); ok || order != nil {
 		t.Error("FirstOrder() on nil receiver should return (nil, false)")
 	}
-	if order, ok := level.RemoveFirstOrder(); ok || order != nil {
+	if order, ok := level.removeFirstOrder(); ok || order != nil {
 		t.Error("RemoveFirstOrder() on nil receiver should return (nil, false)")
 	}
-	if order, ok := level.RemoveOrder(domain.OrderID(1)); ok || order != nil {
+	if order, ok := level.removeOrder(domain.OrderID(1)); ok || order != nil {
 		t.Error("RemoveOrder() on nil receiver should return (nil, false)")
 	}
 }
