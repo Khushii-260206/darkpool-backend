@@ -316,15 +316,11 @@ func (e *Engine) wouldCross(incoming *domain.Order) bool {
 	if e == nil || e.book == nil || incoming == nil {
 		return false
 	}
-	maker, exists := e.book.BestOpposingOrder(incoming.Side())
-	if !exists || maker == nil {
+	maker, exists := e.book.BestOpposingOrderSnapshot(incoming.Side())
+	if !exists || !maker.HasPrice {
 		return false
 	}
-	price, exists := maker.Price()
-	if !exists {
-		return false
-	}
-	return e.crosses(incoming, price)
+	return e.crosses(incoming, maker.Price)
 }
 
 func (e *Engine) crosses(

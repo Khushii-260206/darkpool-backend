@@ -63,6 +63,10 @@ func (o *OrderBook) GetOrderSnapshot(id domain.OrderID) (OrderSnapshot, bool) {
 	if !exists {
 		return OrderSnapshot{}, false
 	}
+	return snapshotOf(order), true
+}
+
+func snapshotOf(order *domain.Order) OrderSnapshot {
 	price, hasPrice := order.Price()
 	return OrderSnapshot{
 		ID:                order.ID(),
@@ -77,7 +81,7 @@ func (o *OrderBook) GetOrderSnapshot(id domain.OrderID) (OrderSnapshot, bool) {
 		RemainingQuantity: order.RemainingQuantity(),
 		Status:            order.Status(),
 		CreatedAt:         order.CreatedAt(),
-	}, true
+	}
 }
 
 func (o *OrderBook) OpposingOrderSnapshots(
@@ -416,23 +420,29 @@ func (o *OrderBook) addAsk(
 	return nil
 }
 
-func (b *OrderBook) BestOpposingOrder(
+func (b *OrderBook) BestOpposingOrderSnapshot(
 	side domain.OrderSide,
-) (*domain.Order, bool) {
+) (OrderSnapshot, bool) {
+	var level *PriceLevel
 	switch side {
 	case domain.OrderSideBuy:
 		if len(b.asks) == 0 {
-			return nil, false
+			return OrderSnapshot{}, false
 		}
-		return b.asks[0].firstOrder()
+		level = b.asks[0]
 	case domain.OrderSideSell:
 		if len(b.bids) == 0 {
-			return nil, false
+			return OrderSnapshot{}, false
 		}
-		return b.bids[0].firstOrder()
+		level = b.bids[0]
 	default:
-		return nil, false
+		return OrderSnapshot{}, false
 	}
+	order, ok := level.firstOrder()
+	if !ok {
+		return OrderSnapshot{}, false
+	}
+	return snapshotOf(order), true
 }
 
 func (o *OrderBook) CanFullyFill(incoming *domain.Order) (bool, error) {

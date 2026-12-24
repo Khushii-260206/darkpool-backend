@@ -1007,7 +1007,7 @@ func TestOrderBookCancelPartiallyFilledOrder(t *testing.T) {
 	}
 }
 
-func TestOrderBookBestOpposingOrder(t *testing.T) {
+func TestOrderBookBestOpposingOrderSnapshot(t *testing.T) {
 	book := newTestOrderBook(t)
 	symbol := book.Symbol()
 	firstAsk := newOrderBookTestOrder(t, symbol, 61_000_000_000, domain.OrderSideSell)
@@ -1022,16 +1022,16 @@ func TestOrderBookBestOpposingOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	best, ok := book.BestOpposingOrder(domain.OrderSideBuy)
+	best, ok := book.BestOpposingOrderSnapshot(domain.OrderSideBuy)
 	if !ok {
-		t.Fatal("BestOpposingOrder() did not find ask")
+		t.Fatal("BestOpposingOrderSnapshot() did not find ask")
 	}
-	if best.ID() != bestAsk.ID() {
+	if best.ID != bestAsk.ID() {
 		t.Error("expected oldest order at best ask price")
 	}
 }
 
-func TestOrderBookBestOpposingOrderForSell(t *testing.T) {
+func TestOrderBookBestOpposingOrderSnapshotForSell(t *testing.T) {
 	book := newTestOrderBook(t)
 	symbol := book.Symbol()
 
@@ -1045,24 +1045,42 @@ func TestOrderBookBestOpposingOrderForSell(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	best, ok := book.BestOpposingOrder(domain.OrderSideSell)
+	best, ok := book.BestOpposingOrderSnapshot(domain.OrderSideSell)
 	if !ok {
-		t.Fatal("BestOpposingOrder() did not find bid")
+		t.Fatal("BestOpposingOrderSnapshot() did not find bid")
 	}
-	if best.ID() != bestBid.ID() {
+	if best.ID != bestBid.ID() {
 		t.Error("expected highest bid")
 	}
 }
 
-func TestOrderBookBestOpposingOrderEmpty(t *testing.T) {
+func TestOrderBookBestOpposingOrderSnapshotEmpty(t *testing.T) {
 	book := newTestOrderBook(t)
 	for _, side := range []domain.OrderSide{
 		domain.OrderSideBuy,
 		domain.OrderSideSell,
 	} {
-		if order, ok := book.BestOpposingOrder(side); ok || order != nil {
+		if _, ok := book.BestOpposingOrderSnapshot(side); ok {
 			t.Errorf("expected no opposing order for side %v", side)
 		}
+	}
+}
+
+func TestOrderBookBestOpposingOrderSnapshotIsDetachedFromBook(t *testing.T) {
+	book := newTestOrderBook(t)
+	ask := newOrderBookTestOrder(t, book.Symbol(), 60_000_000_000, domain.OrderSideSell)
+	if err := book.AddOrder(ask); err != nil {
+		t.Fatal(err)
+	}
+	best, ok := book.BestOpposingOrderSnapshot(domain.OrderSideBuy)
+	if !ok {
+		t.Fatal("expected best ask")
+	}
+	best.Status = domain.OrderStatusFilled
+	best.RemainingQuantity = 0
+	again, ok := book.BestOpposingOrderSnapshot(domain.OrderSideBuy)
+	if !ok || again.Status != domain.OrderStatusOpen || again.RemainingQuantity != ask.Quantity().Units() {
+		t.Error("mutating a snapshot must not change the book")
 	}
 }
 

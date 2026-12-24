@@ -127,21 +127,7 @@ func (p *PriceLevel) snapshots() ([]OrderSnapshot, error) {
 		if !ok || order == nil {
 			return nil, ErrCorruptPriceLevelOrder
 		}
-		price, hasPrice := order.Price()
-		snapshots = append(snapshots, OrderSnapshot{
-			ID:                order.ID(),
-			AccountID:         order.AccountID(),
-			Symbol:            order.Symbol(),
-			Side:              order.Side(),
-			Type:              order.Type(),
-			Price:             price,
-			HasPrice:          hasPrice,
-			Quantity:          order.Quantity(),
-			FilledUnits:       order.FilledUnits(),
-			RemainingQuantity: order.RemainingQuantity(),
-			Status:            order.Status(),
-			CreatedAt:         order.CreatedAt(),
-		})
+		snapshots = append(snapshots, snapshotOf(order))
 	}
 	return snapshots, nil
 }
