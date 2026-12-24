@@ -14,6 +14,7 @@ var (
 	ErrOrderNotFound              = errors.New("order not found in order book")
 	ErrOrderNotFilled             = errors.New("order is not fully filled")
 	ErrInvalidIncomingOrderStatus = errors.New("incoming order must be NEW")
+	ErrDuplicateFill              = errors.New("order is filled more than once in one match")
 )
 
 type OrderBook struct {
@@ -84,11 +85,31 @@ func snapshotOf(order *domain.Order) OrderSnapshot {
 	}
 }
 
+type Fill struct {
+	OrderID  domain.OrderID
+	Quantity domain.Quantity
+}
+
 func (o *OrderBook) OpposingOrderSnapshots(
 	side domain.OrderSide,
 ) ([]OrderSnapshot, error) {
+	snapshots := make([]OrderSnapshot, 0)
+	err := o.WalkOpposingOrders(side, func(snapshot OrderSnapshot) (bool, error) {
+		snapshots = append(snapshots, snapshot)
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return snapshots, nil
+}
+
+func (o *OrderBook) WalkOpposingOrders(
+	side domain.OrderSide,
+	visit func(OrderSnapshot) (bool, error),
+) error {
 	if o == nil {
-		return nil, errors.New("order book is nil")
+		return errors.New("order book is nil")
 	}
 	var opposingLevels []*PriceLevel
 	switch side {
@@ -97,20 +118,24 @@ func (o *OrderBook) OpposingOrderSnapshots(
 	case domain.OrderSideSell:
 		opposingLevels = o.bids
 	default:
-		return nil, ErrInvalidOrderSide
+		return ErrInvalidOrderSide
 	}
-	snapshots := make([]OrderSnapshot, 0)
 	for _, level := range opposingLevels {
 		if level == nil {
-			return nil, errors.New("nil price level in order book")
+			return errors.New("nil price level in order book")
 		}
-		levelSnapshots, err := level.snapshots()
-		if err != nil {
-			return nil, fmt.Errorf("snapshot price level: %w", err)
+		for element := level.orders.Front(); element != nil; element = element.Next() {
+			order, ok := element.Value.(*domain.Order)
+			if !ok || order == nil {
+				return ErrCorruptPriceLevelOrder
+			}
+			more, err := visit(snapshotOf(order))
+			if err != nil || !more {
+				return err
+			}
 		}
-		snapshots = append(snapshots, levelSnapshots...)
 	}
-	return snapshots, nil
+	return nil
 }
 
 func (o *OrderBook) validateOrder(
@@ -196,20 +221,84 @@ func (o *OrderBook) ApplyOrderFill(
 	id domain.OrderID,
 	quantity domain.Quantity,
 ) error {
+	return o.ApplyMatch([]Fill{{OrderID: id, Quantity: quantity}}, nil)
+}
+
+func (o *OrderBook) ApplyMatch(fills []Fill, resting *domain.Order) error {
 	if o == nil {
 		return errors.New("order book is nil")
 	}
-	order, exists := o.orders[id]
-	if !exists {
-		return ErrOrderNotFound
-	}
-	if err := order.ApplyFill(quantity); err != nil {
+	staged, err := o.stageFills(fills)
+	if err != nil {
 		return err
 	}
-	if order.Status() == domain.OrderStatusFilled {
-		return o.RemoveFilledOrder(id)
+	if resting != nil {
+		if err := o.AddOrder(resting); err != nil {
+			return fmt.Errorf("add resting order: %w", err)
+		}
+	}
+	for _, next := range staged {
+		o.commitFill(next)
 	}
 	return nil
+}
+
+func (o *OrderBook) stageFills(fills []Fill) ([]domain.Order, error) {
+	staged := make([]domain.Order, 0, len(fills))
+	seen := make(map[domain.OrderID]struct{}, len(fills))
+	for _, fill := range fills {
+		if _, duplicate := seen[fill.OrderID]; duplicate {
+			return nil, ErrDuplicateFill
+		}
+		seen[fill.OrderID] = struct{}{}
+		order, exists := o.orders[fill.OrderID]
+		if !exists {
+			return nil, ErrOrderNotFound
+		}
+		if level := o.levelOf(order); level == nil || !level.contains(order) {
+			return nil, ErrOrderNotFound
+		}
+		next := *order
+		if err := next.ApplyFill(fill.Quantity); err != nil {
+			return nil, fmt.Errorf("fill order %d: %w", fill.OrderID, err)
+		}
+		staged = append(staged, next)
+	}
+	return staged, nil
+}
+
+func (o *OrderBook) commitFill(next domain.Order) {
+	order := o.orders[next.ID()]
+	*order = next
+	if order.Status() != domain.OrderStatusFilled {
+		return
+	}
+	level := o.levelOf(order)
+	level.removeOrder(order.ID())
+	delete(o.orders, order.ID())
+	if !level.IsEmpty() {
+		return
+	}
+	if order.Side() == domain.OrderSideBuy {
+		o.removeBidLevel(level.Price().Units())
+	} else {
+		o.removeAskLevel(level.Price().Units())
+	}
+}
+
+func (o *OrderBook) levelOf(order *domain.Order) *PriceLevel {
+	price, hasPrice := order.Price()
+	if !hasPrice {
+		return nil
+	}
+	switch order.Side() {
+	case domain.OrderSideBuy:
+		return o.bidLevels[price.Units()]
+	case domain.OrderSideSell:
+		return o.askLevels[price.Units()]
+	default:
+		return nil
+	}
 }
 
 func (o *OrderBook) CancelOrder(id domain.OrderID) error {

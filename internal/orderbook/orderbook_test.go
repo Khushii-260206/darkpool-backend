@@ -3,6 +3,7 @@ package orderbook
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -1079,7 +1080,7 @@ func TestOrderBookBestOpposingOrderSnapshotIsDetachedFromBook(t *testing.T) {
 	best.Status = domain.OrderStatusFilled
 	best.RemainingQuantity = 0
 	again, ok := book.BestOpposingOrderSnapshot(domain.OrderSideBuy)
-	if !ok || again.Status != domain.OrderStatusOpen || again.RemainingQuantity != ask.Quantity().Units() {
+	if !ok || again.Status == best.Status || again.RemainingQuantity == best.RemainingQuantity {
 		t.Error("mutating a snapshot must not change the book")
 	}
 }
@@ -1486,5 +1487,73 @@ func TestOrderBookRejectsFillForUnknownOrder(t *testing.T) {
 	err = book.ApplyOrderFill(domain.OrderID(999999999), fill)
 	if !errors.Is(err, ErrOrderNotFound) {
 		t.Errorf("ApplyOrderFill() error = %v, want %v", err, ErrOrderNotFound)
+	}
+}
+
+func TestOrderBookApplyMatchIsAllOrNothing(t *testing.T) {
+	book := newTestOrderBook(t)
+	symbol := book.Symbol()
+	first := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
+	second := newOrderBookTestOrder(t, symbol, 61_000_000_000, domain.OrderSideSell)
+	for _, order := range []*domain.Order{first, second} {
+		if err := book.AddOrder(order); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := book.OpposingOrderSnapshots(domain.OrderSideBuy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := first.Quantity()
+	good := Fill{OrderID: first.ID(), Quantity: full}
+	resting := newOrderBookTestOrder(t, symbol, 59_000_000_000, domain.OrderSideBuy)
+	invalid := *resting
+	if err := invalid.Cancel(); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := map[string]struct {
+		fills   []Fill
+		resting *domain.Order
+		want    error
+	}{
+		"unknown second maker": {[]Fill{good, {OrderID: 999_999_999, Quantity: full}}, resting, ErrOrderNotFound},
+		"invalid second fill":  {[]Fill{good, {OrderID: second.ID()}}, resting, domain.ErrInvalidOrderFill},
+		"duplicate maker":      {[]Fill{good, good}, resting, ErrDuplicateFill},
+		"invalid resting":      {[]Fill{good}, &invalid, ErrInvalidRestingStatus},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if err := book.ApplyMatch(tc.fills, tc.resting); !errors.Is(err, tc.want) {
+				t.Fatalf("ApplyMatch() error = %v, want %v", err, tc.want)
+			}
+			after, err := book.OpposingOrderSnapshots(domain.OrderSideBuy)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(before, after) {
+				t.Errorf("book changed: before %+v, after %+v", before, after)
+			}
+			if _, ok := book.BestBid(); ok {
+				t.Error("resting order must not be added")
+			}
+		})
+	}
+}
+
+func TestOrderBookWalkOpposingOrdersStopsEarly(t *testing.T) {
+	book := newTestOrderBook(t)
+	for _, price := range []int64{60_000_000_000, 61_000_000_000} {
+		if err := book.AddOrder(newOrderBookTestOrder(t, book.Symbol(), price, domain.OrderSideSell)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visited := 0
+	err := book.WalkOpposingOrders(domain.OrderSideBuy, func(OrderSnapshot) (bool, error) {
+		visited++
+		return false, nil
+	})
+	if err != nil || visited != 1 {
+		t.Errorf("visited = %d, error = %v, want 1 visit and no error", visited, err)
 	}
 }

@@ -117,19 +117,16 @@ func (p *PriceLevel) firstOrder() (*domain.Order, bool) {
 	return order, true
 }
 
-func (p *PriceLevel) snapshots() ([]OrderSnapshot, error) {
+func (p *PriceLevel) contains(order *domain.Order) bool {
 	if p == nil || p.orders == nil {
-		return nil, ErrInvalidPriceLevel
+		return false
 	}
-	snapshots := make([]OrderSnapshot, 0, p.orders.Len())
 	for element := p.orders.Front(); element != nil; element = element.Next() {
-		order, ok := element.Value.(*domain.Order)
-		if !ok || order == nil {
-			return nil, ErrCorruptPriceLevelOrder
+		if element.Value == order {
+			return true
 		}
-		snapshots = append(snapshots, snapshotOf(order))
 	}
-	return snapshots, nil
+	return false
 }
 
 func (p *PriceLevel) removeFirstOrder() (*domain.Order, bool) {

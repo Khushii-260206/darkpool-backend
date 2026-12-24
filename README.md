@@ -47,6 +47,8 @@ The project is under active development. Not every planned capability is impleme
 .
 ├── cmd/
 │   └── darkpool/       # Application entry point
+├── deploy/
+│   └── compose/        # Local development services
 ├── docs/
 │   └── decisions/      # Architecture Decision Records
 ├── internal/
@@ -124,8 +126,10 @@ The Makefile provides shortcuts for common development tasks.
 | `make hooks` | Enable the repository Git hooks |
 | `make cover` | Generate and display test coverage |
 | `make bench` | Run benchmarks |
+| `make up` | Start the local PostgreSQL container |
+| `make down` | Stop the local PostgreSQL container |
 
-**Note:** The `up` and `down` Makefile targets currently reference a Docker Compose file that has not yet been added.
+`make up` needs a running Docker daemon. The default credentials are for local development only and can be overridden with `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and `POSTGRES_PORT`. Migrations are not applied automatically.
 
 ## Engineering Principles
 
