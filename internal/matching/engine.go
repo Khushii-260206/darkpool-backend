@@ -41,7 +41,8 @@ type ExecutionMetadata struct {
 }
 
 type Engine struct {
-	book *orderbook.OrderBook
+	book                *orderbook.OrderBook
+	selfTradePrevention SelfTradePrevention
 }
 
 type matchingPlan struct {
@@ -51,13 +52,20 @@ type matchingPlan struct {
 	CancelIncoming bool
 }
 
-func NewEngine(book *orderbook.OrderBook) (*Engine, error) {
+func NewEngine(book *orderbook.OrderBook, options ...EngineOption) (*Engine, error) {
 	if book == nil {
 		return nil, ErrNilOrderBook
 	}
-	return &Engine{
+	engine := &Engine{
 		book: book,
-	}, nil
+	}
+	for _, option := range options {
+		option(engine)
+	}
+	if !engine.selfTradePrevention.IsValid() {
+		return nil, ErrInvalidSelfTradePrevention
+	}
+	return engine, nil
 }
 
 func (e *Engine) Process(
@@ -184,8 +192,13 @@ func (e *Engine) prepareMatchingPlan(
 			return false, nil
 		}
 		if maker.AccountID == taker.AccountID() {
-			plan.CancelIncoming = true
-			return false, nil
+			switch e.selfTradePrevention {
+			case SelfTradeCancelNewest:
+				plan.CancelIncoming = true
+				return false, nil
+			default:
+				return false, ErrInvalidSelfTradePrevention
+			}
 		}
 		fillUnits := min(taker.RemainingQuantity(), maker.RemainingQuantity)
 		fillQuantity, err := domain.NewQuantity(taker.Symbol(), fillUnits)
