@@ -24,7 +24,7 @@ func notionalTestSymbol(t *testing.T, basePrecision uint8, tick, lot uint64) Sym
 }
 
 func TestQuoteNotional(t *testing.T) {
-	symbol := notionalTestSymbol(t, 8, 1, 1)
+	symbol := notionalTestSymbol(t, 8, 5_000_000, 20)
 	oneBTC := int64(100_000_000)
 
 	tests := []struct {
@@ -37,7 +37,6 @@ func TestQuoteNotional(t *testing.T) {
 		{"one whole base unit", 5_000_000, oneBTC, 5_000_000, nil},
 		{"two and a half base units", 5_000_000, 250_000_000, 12_500_000, nil},
 		{"fractional but exact", 5_000_000, 20, 1, nil},
-		{"inexact is rejected", 5_000_001, 1, 0, ErrInexactNotional},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -92,9 +91,9 @@ func TestQuoteNotionalZeroPrecision(t *testing.T) {
 }
 
 func TestQuoteNotionalInvalidInputs(t *testing.T) {
-	symbol := notionalTestSymbol(t, 8, 1, 1)
+	symbol := notionalTestSymbol(t, 8, 100, 1_000_000)
 	price, _ := NewPrice(symbol, 100)
-	qty, _ := NewQuantity(symbol, 100)
+	qty, _ := NewQuantity(symbol, 1_000_000)
 
 	if _, err := QuoteNotional(Price{}, qty); !errors.Is(err, ErrInvalidPrice) {
 		t.Errorf("zero price: got %v", err)
@@ -103,8 +102,8 @@ func TestQuoteNotionalInvalidInputs(t *testing.T) {
 		t.Errorf("zero quantity: got %v", err)
 	}
 
-	other := notionalTestSymbol(t, 6, 1, 1)
-	otherQty, _ := NewQuantity(other, 100)
+	other := notionalTestSymbol(t, 6, 100, 10_000)
+	otherQty, _ := NewQuantity(other, 10_000)
 	if _, err := QuoteNotional(price, otherQty); !errors.Is(err, ErrNotionalSymbolMismatch) {
 		t.Errorf("symbol mismatch: got %v", err)
 	}

@@ -33,7 +33,7 @@ type orderSpec struct {
 
 func newRejectSymbol(t *testing.T, baseCode string, bps uint32, status domain.SymbolStatus) domain.Symbol {
 	t.Helper()
-	base, err := domain.NewAsset(baseCode, baseCode, 8)
+	base, err := domain.NewAsset(baseCode, baseCode, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +193,16 @@ func TestEveryRejectCode(t *testing.T) {
 		{RejectSelfTrade, edited(fixture, func(s *orderSpec) { s.account = 1 })},
 		{RejectEngineUnavailable, func(_ *testing.T, _ orderSpec) error { return ErrWorkerClosed }},
 		{RejectRequestCanceled, func(_ *testing.T, _ orderSpec) error { return context.Canceled }},
+		{RejectOrderNotFound, func(t *testing.T, _ orderSpec) error {
+			_, book, account, _ := newMatchingTestSetup(t)
+			_, err := newMatchingTestEngine(t, book).Cancel(1, account)
+			return err
+		}},
+		{RejectInvalidSymbol, func(t *testing.T, _ orderSpec) error {
+			_, book, _, _ := newMatchingTestSetup(t)
+			return newMatchingTestEngine(t, book).SetStatus(0)
+		}},
+		{RejectNotionalTooLarge, func(_ *testing.T, _ orderSpec) error { return domain.ErrNotionalOverflow }},
 		{RejectInternalError, func(_ *testing.T, _ orderSpec) error { return ErrTradeIDOverflow }},
 	}
 

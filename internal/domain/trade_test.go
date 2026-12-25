@@ -16,7 +16,7 @@ func newTradeTestData(t *testing.T) (
 	Quantity,
 ) {
 	t.Helper()
-	base, err := NewAsset("BTC", "Bitcoin", 8)
+	base, err := NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +183,7 @@ func TestNewTradeRejectsInvalidInputs(t *testing.T) {
 		12, 0, 0, 0,
 		time.UTC,
 	)
-	otherBase, err := NewAsset("ETH", "Ethereum", 8)
+	otherBase, err := NewAsset("ETH", "Ethereum", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -632,7 +632,7 @@ func TestNewTradeNormalizesTimestampToUTC(t *testing.T) {
 }
 
 func TestNewTradeAllowsExecutionBelowMinimumOrderQuantity(t *testing.T) {
-	base, err := NewAsset("BTC", "Bitcoin", 8)
+	base, err := NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}

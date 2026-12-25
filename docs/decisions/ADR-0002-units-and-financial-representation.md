@@ -44,7 +44,11 @@ Prices and quantities are stored as raw units (see section 1), so tick and lot s
 
 where `price_units` is `Price.Units()`, `qty_units` is `Quantity.Units()`, and `base_precision` is the base asset's precision. The result is expressed in the quote asset's smallest units.
 
-The product `price_units × qty_units` can exceed `int64`, so it is computed with a wider intermediate before division. The division by `10^base_precision` can be inexact. The rounding rule (and whether inexact notionals are rejected) will be finalized with the ledger and fee implementation in Phase 2; until then no code may round silently.
+The product `price_units × qty_units` can exceed `int64`, so it is computed with a wider intermediate before division.
+
+Notional is never rounded. A symbol is valid only if `tick_size × lot_size` is divisible by `10^base_precision`, so every on-tick price and on-lot quantity gives a whole number of quote units. The domain constructor and the `symbols` table both enforce this.
+
+A limit order whose `price × quantity` notional does not fit the integer range is rejected when it is created. Every fill is at a resting limit price and no larger than that order, so no accepted trade can overflow.
 
 All intermediate multiplications must be overflow-checked.
 

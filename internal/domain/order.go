@@ -298,7 +298,7 @@ func (o *Order) Cancel() error {
 var (
 	ErrInvalidOrderID              = errors.New("order ID must be positive")
 	ErrInvalidOrderAccount         = errors.New("order account ID is invalid")
-	ErrInvalidClientOrderID        = errors.New("client order ID cannot be empty")
+	ErrInvalidClientOrderID        = errors.New("client order ID is empty or has invalid characters")
 	ErrClientOrderIDTooLong        = errors.New("client order ID exceeds maximum length")
 	ErrInvalidOrderSequence        = errors.New("order creation sequence must be positive")
 	ErrInvalidOrderTimestamp       = errors.New("order creation timestamp is required")
@@ -347,6 +347,9 @@ func NewOrder(
 	}
 	clientOrderID = strings.TrimSpace(clientOrderID)
 	if clientOrderID == "" {
+		return Order{}, ErrInvalidClientOrderID
+	}
+	if !isStorableText(clientOrderID) {
 		return Order{}, ErrInvalidClientOrderID
 	}
 	if len([]rune(clientOrderID)) > MaxClientOrderIDLength {
@@ -404,6 +407,9 @@ func NewOrder(
 		}
 		if validPrice.Symbol() != symbol {
 			return Order{}, ErrOrderPriceSymbolMismatch
+		}
+		if _, err := QuoteNotional(validPrice, quantity); err != nil {
+			return Order{}, err
 		}
 		price = &validPrice
 	case OrderTypeMarket:

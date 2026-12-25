@@ -33,7 +33,7 @@ func (f *fakeExecutor) Submit(
 
 func testSymbol(t *testing.T) domain.Symbol {
 	t.Helper()
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, err := domain.NewAsset("BTC", "Bitcoin", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestExecuteWithReferencePriceForwardsReferencePrice(t *testing.T) {
 }
 
 func TestPriceBandRejectionConsumesSequenceButNoTradeIDs(t *testing.T) {
-	base, _ := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, _ := domain.NewAsset("BTC", "Bitcoin", 0)
 	quote, _ := domain.NewAsset("USD", "US Dollar", 2)
 	symbol, err := domain.NewSymbolWithConfig("BTC-USD", base, quote, 1, 1, domain.SymbolConfig{
 		MinQuantity:  1,
@@ -288,7 +288,7 @@ func TestPriceBandRejectionConsumesSequenceButNoTradeIDs(t *testing.T) {
 }
 
 func TestExecuteRejectsBandedSymbolWithoutReferencePrice(t *testing.T) {
-	base, _ := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, _ := domain.NewAsset("BTC", "Bitcoin", 0)
 	quote, _ := domain.NewAsset("USD", "US Dollar", 2)
 	symbol, err := domain.NewSymbolWithConfig("BTC-USD", base, quote, 1, 1, domain.SymbolConfig{
 		MinQuantity:  1,
@@ -312,7 +312,7 @@ func TestExecuteRejectsBandedSymbolWithoutReferencePrice(t *testing.T) {
 }
 
 func TestExecuteAllowsMarketOrderOnBandedSymbol(t *testing.T) {
-	base, _ := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, _ := domain.NewAsset("BTC", "Bitcoin", 0)
 	quote, _ := domain.NewAsset("USD", "US Dollar", 2)
 	symbol, err := domain.NewSymbolWithConfig("BTC-USD", base, quote, 1, 1, domain.SymbolConfig{
 		MinQuantity:  1,

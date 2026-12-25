@@ -57,7 +57,7 @@ func FuzzAmountArithmetic(f *testing.F) {
 }
 
 func FuzzPriceBounds(f *testing.F) {
-	base, err := NewAsset("BTC", "Bitcoin", 8)
+	base, err := NewAsset("BTC", "Bitcoin", 0)
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func FuzzPriceBounds(f *testing.F) {
 }
 
 func FuzzQuantityBounds(f *testing.F) {
-	base, err := NewAsset("BTC", "Bitcoin", 8)
+	base, err := NewAsset("BTC", "Bitcoin", 0)
 	if err != nil {
 		f.Fatal(err)
 	}

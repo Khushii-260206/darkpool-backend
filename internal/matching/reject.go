@@ -43,6 +43,8 @@ const (
 	RejectSelfTrade                 RejectCode = "SELF_TRADE"
 	RejectEngineUnavailable         RejectCode = "ENGINE_UNAVAILABLE"
 	RejectRequestCanceled           RejectCode = "REQUEST_CANCELED"
+	RejectOrderNotFound             RejectCode = "ORDER_NOT_FOUND"
+	RejectNotionalTooLarge          RejectCode = "NOTIONAL_TOO_LARGE"
 )
 
 var rejectRules = []struct {
@@ -91,6 +93,9 @@ var rejectRules = []struct {
 	{domain.ErrInvalidOrderQuantity, RejectInvalidQuantity},
 	{ErrInsufficientLiquidity, RejectInsufficientLiquidity},
 	{ErrSelfTrade, RejectSelfTrade},
+	{ErrOrderNotOpen, RejectOrderNotFound},
+	{domain.ErrNotionalOverflow, RejectNotionalTooLarge},
+	{domain.ErrInvalidSymbolStatus, RejectInvalidSymbol},
 	{ErrEngineUnavailable, RejectEngineUnavailable},
 	{ErrWorkerClosed, RejectEngineUnavailable},
 	{context.Canceled, RejectRequestCanceled},

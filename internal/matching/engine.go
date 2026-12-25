@@ -43,6 +43,7 @@ type ExecutionMetadata struct {
 type Engine struct {
 	book                *orderbook.OrderBook
 	selfTradePrevention SelfTradePrevention
+	status              domain.SymbolStatus
 }
 
 type matchingPlan struct {
@@ -59,7 +60,8 @@ func NewEngine(book *orderbook.OrderBook, options ...EngineOption) (*Engine, err
 		return nil, ErrNilOrderBook
 	}
 	engine := &Engine{
-		book: book,
+		book:   book,
+		status: book.Symbol().Status(),
 	}
 	for _, option := range options {
 		option(engine)
@@ -86,7 +88,7 @@ func (e *Engine) Process(
 	if incoming.Status() != domain.OrderStatusNew {
 		return nil, ErrInvalidOrderStatus
 	}
-	if !e.book.Symbol().IsTrading() {
+	if e.status != domain.SymbolStatusTrading {
 		return nil, domain.ErrSymbolNotTrading
 	}
 	if incoming.Symbol() != e.book.Symbol() {

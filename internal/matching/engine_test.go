@@ -29,7 +29,7 @@ func newMatchingTestSetup(t *testing.T) (
 	domain.AccountID,
 ) {
 	t.Helper()
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, err := domain.NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,8 +487,8 @@ func TestEnginePreventsSelfTrade(t *testing.T) {
 	if taker.Status() != domain.OrderStatusCancelled {
 		t.Errorf("taker status = %v, want CANCELLED", taker.Status())
 	}
-	if maker.Status() != domain.OrderStatusOpen {
-		t.Errorf("maker status = %v, want OPEN", maker.Status())
+	if resting(t, book, maker).Status != domain.OrderStatusOpen {
+		t.Errorf("maker status = %v, want OPEN", resting(t, book, maker).Status)
 	}
 	if _, exists := book.GetOrderSnapshot(maker.ID()); !exists {
 		t.Error("maker order should remain in book")
@@ -520,8 +520,8 @@ func TestEngineDoesNotCancelNonCrossingSameAccountOrder(t *testing.T) {
 	if taker.Status() != domain.OrderStatusOpen {
 		t.Errorf("taker status = %v, want OPEN", taker.Status())
 	}
-	if maker.Status() != domain.OrderStatusOpen {
-		t.Errorf("maker status = %v, want OPEN", maker.Status())
+	if resting(t, book, maker).Status != domain.OrderStatusOpen {
+		t.Errorf("maker status = %v, want OPEN", resting(t, book, maker).Status)
 	}
 	if _, exists := book.GetOrderSnapshot(taker.ID()); !exists {
 		t.Error("non-crossing incoming order should rest in book")
@@ -564,8 +564,8 @@ func TestEnginePreventsSelfTradeAfterEarlierExecution(t *testing.T) {
 	if taker.RemainingQuantity() != 500 {
 		t.Errorf("taker remaining = %d, want 500", taker.RemainingQuantity())
 	}
-	if selfMaker.Status() != domain.OrderStatusOpen {
-		t.Errorf("self maker status = %v, want OPEN", selfMaker.Status())
+	if resting(t, book, selfMaker).Status != domain.OrderStatusOpen {
+		t.Errorf("self maker status = %v, want OPEN", resting(t, book, selfMaker).Status)
 	}
 	if _, exists := book.GetOrderSnapshot(selfMaker.ID()); !exists {
 		t.Error("self maker should remain in book")
@@ -871,7 +871,7 @@ func TestEngineRejectsCrossingPostOnlyOrder(t *testing.T) {
 	if postOnlyOrder.Status() != domain.OrderStatusNew {
 		t.Error("rejected post-only order should remain NEW")
 	}
-	if maker.Status() != domain.OrderStatusOpen {
+	if resting(t, book, maker).Status != domain.OrderStatusOpen {
 		t.Error("maker should remain unchanged")
 	}
 }
@@ -986,11 +986,11 @@ func TestEngineRejectsDuplicateIncomingOrderIDBeforeMutation(t *testing.T) {
 	if duplicate.Status() != domain.OrderStatusNew {
 		t.Errorf("duplicate status = %v, want NEW", duplicate.Status())
 	}
-	if maker.Status() != domain.OrderStatusOpen {
-		t.Errorf("existing maker status = %v, want OPEN", maker.Status())
+	if resting(t, book, maker).Status != domain.OrderStatusOpen {
+		t.Errorf("existing maker status = %v, want OPEN", resting(t, book, maker).Status)
 	}
-	if maker.RemainingQuantity() != 1000 {
-		t.Errorf("maker remaining = %d, want 1000", maker.RemainingQuantity())
+	if resting(t, book, maker).RemainingQuantity != 1000 {
+		t.Errorf("maker remaining = %d, want 1000", resting(t, book, maker).RemainingQuantity)
 	}
 }
 
@@ -1077,14 +1077,14 @@ func TestEngineFOKDoesNotPartiallyExecuteBeforeSelfTrade(t *testing.T) {
 	if taker.Status() != domain.OrderStatusNew {
 		t.Errorf("taker status = %v, want NEW", taker.Status())
 	}
-	if externalMaker.RemainingQuantity() != 500 {
-		t.Errorf("external maker remaining = %d, want 500", externalMaker.RemainingQuantity())
+	if resting(t, book, externalMaker).RemainingQuantity != 500 {
+		t.Errorf("external maker remaining = %d, want 500", resting(t, book, externalMaker).RemainingQuantity)
 	}
-	if externalMaker.Status() != domain.OrderStatusOpen {
-		t.Errorf("external maker status = %v, want OPEN", externalMaker.Status())
+	if resting(t, book, externalMaker).Status != domain.OrderStatusOpen {
+		t.Errorf("external maker status = %v, want OPEN", resting(t, book, externalMaker).Status)
 	}
-	if selfMaker.RemainingQuantity() != 500 {
-		t.Errorf("self maker remaining = %d, want 500", selfMaker.RemainingQuantity())
+	if resting(t, book, selfMaker).RemainingQuantity != 500 {
+		t.Errorf("self maker remaining = %d, want 500", resting(t, book, selfMaker).RemainingQuantity)
 	}
 }
 
@@ -1151,8 +1151,8 @@ func TestEngineFOKRejectsInsufficientLiquidity(t *testing.T) {
 	if taker.Status() != domain.OrderStatusNew {
 		t.Errorf("taker status = %v, want NEW", taker.Status())
 	}
-	if maker.RemainingQuantity() != 400 {
-		t.Errorf("maker remaining = %d, want 400", maker.RemainingQuantity())
+	if resting(t, book, maker).RemainingQuantity != 400 {
+		t.Errorf("maker remaining = %d, want 400", resting(t, book, maker).RemainingQuantity)
 	}
 }
 
@@ -1252,7 +1252,7 @@ func TestEngineDoesNotPartiallyMutateBookWhenTradeIDOverflows(t *testing.T) {
 	if _, exists := book.GetOrderSnapshot(maker2.ID()); !exists {
 		t.Error("maker2 disappeared from the order book")
 	}
-	if maker1.FilledUnits() != 0 || maker2.FilledUnits() != 0 {
+	if resting(t, book, maker1).FilledUnits != 0 || resting(t, book, maker2).FilledUnits != 0 {
 		t.Error("maker orders were mutated despite the failed operation")
 	}
 }
@@ -1296,7 +1296,7 @@ func TestEngineRejectsOrderWhenSymbolIsNotTrading(t *testing.T) {
 
 func newPriceBandTestSetup(t *testing.T, bps uint32) (domain.Symbol, *orderbook.OrderBook, domain.Price) {
 	t.Helper()
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, err := domain.NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1424,7 +1424,7 @@ func TestEnginePriceBandDisabledWithoutReference(t *testing.T) {
 func TestEngineRejectsPriceBandReferenceFromDifferentSymbol(t *testing.T) {
 	symbol, book, _ := newPriceBandTestSetup(t, 100)
 	_, _, account, _ := newMatchingTestSetup(t)
-	otherBase, err := domain.NewAsset("ETH", "Ethereum", 8)
+	otherBase, err := domain.NewAsset("ETH", "Ethereum", 5)
 	if err != nil {
 		t.Fatal(err)
 	}

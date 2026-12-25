@@ -7,7 +7,7 @@ import (
 )
 
 func TestOrderDecrement(t *testing.T) {
-	base, err := NewAsset("BTC", "Bitcoin", 8)
+	base, err := NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}

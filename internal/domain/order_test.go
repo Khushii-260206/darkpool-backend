@@ -68,7 +68,7 @@ func TestOrderID(t *testing.T) {
 func newOrderTestData(t *testing.T) (AccountID, Symbol, Quantity, Price) {
 	t.Helper()
 	accountID := AccountID(1)
-	base, err := NewAsset("BTC", "Bitcoin", 8)
+	base, err := NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestNewOrder(t *testing.T) {
 
 func TestNewOrderInvalidInputs(t *testing.T) {
 	accountID, symbol, quantity, price := newOrderTestData(t)
-	otherBase, err := NewAsset("ETH", "Ethereum", 8)
+	otherBase, err := NewAsset("ETH", "Ethereum", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +519,7 @@ func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 		&price,
 		quantity,
 	)
-	otherBase, err := NewAsset("ETH", "Ethereum", 8)
+	otherBase, err := NewAsset("ETH", "Ethereum", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -844,7 +844,7 @@ func TestNewOrderAdditionalValidation(t *testing.T) {
 }
 
 func TestNewOrderPreservesSymbolConfiguration(t *testing.T) {
-	btc, err := NewAsset("BTC", "Bitcoin", 8)
+	btc, err := NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}

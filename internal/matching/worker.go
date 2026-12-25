@@ -24,7 +24,7 @@ type executionRequest struct {
 	ctx       context.Context
 	incoming  *domain.Order
 	execution ExecutionMetadata
-	read      func(*orderbook.OrderBook)
+	run       func(*Engine)
 	result    chan executionResult
 }
 
@@ -89,8 +89,8 @@ func (w *Worker) processRequest(request executionRequest) (trades []domain.Trade
 		return nil, err
 	}
 
-	if request.read != nil {
-		request.read(w.engine.book)
+	if request.run != nil {
+		request.run(w.engine)
 		return nil, nil
 	}
 
@@ -122,8 +122,8 @@ func (w *Worker) Submit(ctx context.Context, incoming *domain.Order, execution E
 func (w *Worker) Depth(ctx context.Context, limit int) (orderbook.Depth, error) {
 	var depth orderbook.Depth
 	var depthErr error
-	err := w.read(ctx, func(book *orderbook.OrderBook) {
-		depth, depthErr = book.Depth(limit)
+	err := w.command(ctx, func(engine *Engine) {
+		depth, depthErr = engine.book.Depth(limit)
 	})
 	if err != nil {
 		return orderbook.Depth{}, err
@@ -133,8 +133,8 @@ func (w *Worker) Depth(ctx context.Context, limit int) (orderbook.Depth, error) 
 
 func (w *Worker) CheckInvariants(ctx context.Context) error {
 	var invariantErr error
-	err := w.read(ctx, func(book *orderbook.OrderBook) {
-		invariantErr = book.CheckInvariants()
+	err := w.command(ctx, func(engine *Engine) {
+		invariantErr = engine.book.CheckInvariants()
 	})
 	if err != nil {
 		return err
@@ -142,7 +142,7 @@ func (w *Worker) CheckInvariants(ctx context.Context) error {
 	return invariantErr
 }
 
-func (w *Worker) read(ctx context.Context, read func(*orderbook.OrderBook)) error {
+func (w *Worker) command(ctx context.Context, run func(*Engine)) error {
 	if w == nil {
 		return ErrNilWorker
 	}
@@ -152,7 +152,7 @@ func (w *Worker) read(ctx context.Context, read func(*orderbook.OrderBook)) erro
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return w.do(executionRequest{ctx: ctx, read: read}).err
+	return w.do(executionRequest{ctx: ctx, run: run}).err
 }
 
 func (w *Worker) do(request executionRequest) executionResult {

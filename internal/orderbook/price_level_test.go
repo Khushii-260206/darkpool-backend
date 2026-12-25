@@ -20,7 +20,7 @@ var priceLevelTestTime = time.Date(
 
 func newPriceLevelTestData(t *testing.T) (domain.Symbol, domain.Price, *PriceLevel) {
 	t.Helper()
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, err := domain.NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -206,7 +206,7 @@ func TestPriceLevelAddOrderRejectsMarketOrder(t *testing.T) {
 
 func TestPriceLevelAddOrderRejectsDifferentSymbol(t *testing.T) {
 	_, _, level := newPriceLevelTestData(t)
-	base, err := domain.NewAsset("ETH", "Ethereum", 8)
+	base, err := domain.NewAsset("ETH", "Ethereum", 5)
 	if err != nil {
 		t.Fatal(err)
 	}

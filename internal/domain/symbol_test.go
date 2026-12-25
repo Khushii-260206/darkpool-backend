@@ -8,7 +8,7 @@ import (
 
 func newSymbolTestAssets(t *testing.T) (Asset, Asset) {
 	t.Helper()
-	btc, err := NewAsset("BTC", "Bitcoin", 8)
+	btc, err := NewAsset("BTC", "Bitcoin", 6)
 	if err != nil {
 		t.Fatalf("failed to create BTC asset: %v", err)
 	}

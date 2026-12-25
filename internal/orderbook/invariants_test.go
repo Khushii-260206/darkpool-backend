@@ -19,7 +19,7 @@ func TestOrderBookCheckInvariantsDetectsCorruption(t *testing.T) {
 		corrupt func(t *testing.T, book *OrderBook, bid *domain.Order)
 	}{
 		{"crossed book", func(t *testing.T, book *OrderBook, _ *domain.Order) {
-			addDepthOrder(t, book, domain.OrderSideBuy, 101_000, 100)
+			addDepthOrder(t, book, domain.OrderSideBuy, 102_000, 100)
 		}},
 		{"locked book", func(t *testing.T, book *OrderBook, _ *domain.Order) {
 			addDepthOrder(t, book, domain.OrderSideSell, 99_000, 100)

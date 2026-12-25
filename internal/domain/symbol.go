@@ -20,9 +20,10 @@ var (
 	ErrInvalidPriceBand    = errors.New("price band must not exceed 100 percent")
 	ErrInvalidSymbolStatus = errors.New("symbol status is invalid")
 	ErrSymbolNotTrading    = errors.New("symbol is not accepting new orders")
+	ErrInexactTickLot      = errors.New("tick size times lot size must give a whole number of quote units")
 )
 
-const MaxSymbolCodeLength = 32
+const MaxSymbolCodeLength = 2*MaxAssetCodeLength + 1
 
 type SymbolStatus uint8
 
@@ -118,6 +119,9 @@ func NewSymbolWithConfig(
 	if lotSize == 0 || lotSize > math.MaxInt64 {
 		return Symbol{}, ErrInvalidLotSize
 	}
+	if !exactNotional(tickSize, lotSize, baseAsset.Precision()) {
+		return Symbol{}, ErrInexactTickLot
+	}
 	if config.MinQuantity == 0 ||
 		config.MinQuantity > math.MaxInt64 ||
 		config.MinQuantity%lotSize != 0 {
@@ -172,7 +176,18 @@ func (s Symbol) IsValid() bool {
 	if s.baseAsset.Code() == s.quoteAsset.Code() {
 		return false
 	}
+	if !exactNotional(s.tickSize, s.lotSize, s.baseAsset.Precision()) {
+		return false
+	}
 	return s.code == s.baseAsset.Code()+"-"+s.quoteAsset.Code()
+}
+
+func exactNotional(tickSize, lotSize uint64, basePrecision uint8) bool {
+	scale := uint64(1)
+	for range basePrecision {
+		scale *= 10
+	}
+	return (tickSize%scale)*(lotSize%scale)%scale == 0
 }
 
 func (s Symbol) Code() string {

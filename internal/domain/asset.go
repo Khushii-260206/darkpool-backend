@@ -12,6 +12,7 @@ var (
 	ErrAssetCodeTooLong      = errors.New("asset code cannot exceed 16 characters")
 	ErrEmptyAssetName        = errors.New("asset name cannot be empty")
 	ErrAssetNameTooLong      = errors.New("asset name cannot exceed 64 characters")
+	ErrInvalidAssetName      = errors.New("asset name has invalid characters")
 	ErrInvalidAssetPrecision = errors.New("asset precision must be between 0 and 8")
 )
 
@@ -42,6 +43,9 @@ func NewAsset(code, name string, precision uint8) (Asset, error) {
 	if name == "" {
 		return Asset{}, ErrEmptyAssetName
 	}
+	if !isStorableText(name) {
+		return Asset{}, ErrInvalidAssetName
+	}
 	if utf8.RuneCountInString(name) > MaxAssetNameLength {
 		return Asset{}, ErrAssetNameTooLong
 	}
@@ -53,6 +57,10 @@ func NewAsset(code, name string, precision uint8) (Asset, error) {
 		name:      name,
 		precision: precision,
 	}, nil
+}
+
+func isStorableText(text string) bool {
+	return utf8.ValidString(text) && !strings.ContainsRune(text, 0)
 }
 
 func isValidAssetCode(code string) bool {
@@ -74,6 +82,7 @@ func (a Asset) IsValid() bool {
 		isValidAssetCode(a.code) &&
 		a.name != "" &&
 		a.name == strings.TrimSpace(a.name) &&
+		isStorableText(a.name) &&
 		utf8.RuneCountInString(a.name) <= MaxAssetNameLength &&
 		a.precision <= MaxAssetPrecision
 }

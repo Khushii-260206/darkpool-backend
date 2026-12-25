@@ -21,7 +21,7 @@ var orderBookTestTime = time.Date(
 
 func newOrderBookTestSymbol(t *testing.T) domain.Symbol {
 	t.Helper()
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, err := domain.NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func newOrderBookTestSymbol(t *testing.T) domain.Symbol {
 
 func newOrderBookTestSymbolWithConfig(t *testing.T) domain.Symbol {
 	t.Helper()
-	base, err := domain.NewAsset("BTC", "Bitcoin", 8)
+	base, err := domain.NewAsset("BTC", "Bitcoin", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +525,7 @@ func TestOrderBookAddOrderRejectsNil(t *testing.T) {
 
 func TestOrderBookRejectsDifferentSymbol(t *testing.T) {
 	book := newTestOrderBook(t)
-	eth, err := domain.NewAsset("ETH", "Ethereum", 8)
+	eth, err := domain.NewAsset("ETH", "Ethereum", 5)
 	if err != nil {
 		t.Fatal(err)
 	}
