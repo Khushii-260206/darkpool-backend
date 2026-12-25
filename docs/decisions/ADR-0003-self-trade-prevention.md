@@ -10,7 +10,9 @@ An account must never trade with itself. A self-trade changes no ownership but r
 
 ## Decision
 
-Self-trade prevention is configured per engine with `WithSelfTradePrevention`. The default, and currently the only mode, is **cancel newest** (`SelfTradeCancelNewest`).
+Self-trade prevention is configured per engine with `WithSelfTradePrevention`. The default is **cancel newest** (`SelfTradeCancelNewest`); **cancel oldest** (`SelfTradeCancelOldest`) can be selected instead.
+
+### Cancel newest
 
 When matching reaches a crossing resting order owned by the incoming order's account:
 
@@ -21,29 +23,41 @@ When matching reaches a crossing resting order owned by the incoming order's acc
 
 Callers must therefore process the returned trades even when the error is `ErrSelfTrade`.
 
-Two checks happen before matching and take precedence:
+### Cancel oldest
 
-- A post-only order that would cross is rejected with `ErrPostOnlyWouldTrade`, even if the best resting order is its own.
-- A fill-or-kill order that cannot fill completely before reaching its own order is rejected with `ErrInsufficientLiquidity`. Nothing trades and no order changes.
+When matching reaches a crossing resting order owned by the incoming order's account:
+
+- The resting order is cancelled and leaves the book. No trade is recorded and `Process` reports no error for it.
+- Matching continues with the next resting order.
+- Only orders that matching actually reaches are cancelled. Own orders behind a complete fill, or priced beyond the limit, stay in the book.
+- The incoming order then follows its time-in-force as usual, so a GTC remainder rests.
+- Cancellations are applied together with the fills. If matching fails, none of them happen.
+
+`Process` does not yet report which resting orders it cancelled. This must be added before balances are reserved against resting orders.
+
+### Checks before matching
+
+- In both modes, a post-only order that would cross is rejected with `ErrPostOnlyWouldTrade`, even if the best resting order is its own.
+- A fill-or-kill order that cannot fill completely is rejected with `ErrInsufficientLiquidity`. Nothing trades and no order changes. Cancel newest counts only the liquidity ahead of the account's own order; cancel oldest counts all other accounts' liquidity within the limit.
 
 ## Consequences
 
 ### Positive
 
-- Resting orders are never changed by the account's own incoming order.
-- The result is deterministic and needs no extra events for the resting side.
+- With the default, resting orders are never changed by the account's own incoming order.
+- Both modes are deterministic.
 
 ### Negative
 
 - A result can be both a success (trades) and an error, which callers must handle.
-- Liquidity behind the account's own order is not reached.
+- With the default, liquidity behind the account's own order is not reached.
 
 ## Alternatives Considered
 
 ### Alternative 1: Cancel oldest
 
 - Description: Cancel the resting order and continue matching.
-- Reason for rejection: Not the default because it removes an order the client did not ask to cancel. It is planned as an additional mode.
+- Reason for rejection: Not the default because it removes an order the client did not ask to cancel. It is available as an option.
 
 ### Alternative 2: Decrement both
 

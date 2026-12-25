@@ -4,12 +4,15 @@ import "errors"
 
 type SelfTradePrevention uint8
 
-const SelfTradeCancelNewest SelfTradePrevention = iota
+const (
+	SelfTradeCancelNewest SelfTradePrevention = iota
+	SelfTradeCancelOldest
+)
 
 var ErrInvalidSelfTradePrevention = errors.New("self-trade prevention mode is invalid")
 
 func (m SelfTradePrevention) IsValid() bool {
-	return m == SelfTradeCancelNewest
+	return m == SelfTradeCancelNewest || m == SelfTradeCancelOldest
 }
 
 type EngineOption func(*Engine)

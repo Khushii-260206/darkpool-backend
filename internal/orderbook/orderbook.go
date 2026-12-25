@@ -15,6 +15,7 @@ var (
 	ErrOrderNotFilled             = errors.New("order is not fully filled")
 	ErrInvalidIncomingOrderStatus = errors.New("incoming order must be NEW")
 	ErrDuplicateFill              = errors.New("order is filled more than once in one match")
+	ErrDuplicateCancel            = errors.New("order is cancelled and also filled or cancelled again in one match")
 )
 
 type OrderBook struct {
@@ -225,10 +226,22 @@ func (o *OrderBook) ApplyOrderFill(
 }
 
 func (o *OrderBook) ApplyMatch(fills []Fill, resting *domain.Order) error {
+	return o.ApplyMatchWithCancels(fills, nil, resting)
+}
+
+func (o *OrderBook) ApplyMatchWithCancels(
+	fills []Fill,
+	cancels []domain.OrderID,
+	resting *domain.Order,
+) error {
 	if o == nil {
 		return errors.New("order book is nil")
 	}
 	staged, err := o.stageFills(fills)
+	if err != nil {
+		return err
+	}
+	cancelled, err := o.stageCancels(fills, cancels)
 	if err != nil {
 		return err
 	}
@@ -237,8 +250,8 @@ func (o *OrderBook) ApplyMatch(fills []Fill, resting *domain.Order) error {
 			return fmt.Errorf("add resting order: %w", err)
 		}
 	}
-	for _, next := range staged {
-		o.commitFill(next)
+	for _, next := range append(staged, cancelled...) {
+		o.commitOrder(next)
 	}
 	return nil
 }
@@ -251,14 +264,10 @@ func (o *OrderBook) stageFills(fills []Fill) ([]domain.Order, error) {
 			return nil, ErrDuplicateFill
 		}
 		seen[fill.OrderID] = struct{}{}
-		order, exists := o.orders[fill.OrderID]
-		if !exists {
-			return nil, ErrOrderNotFound
+		next, err := o.copyResting(fill.OrderID)
+		if err != nil {
+			return nil, err
 		}
-		if level := o.levelOf(order); level == nil || !level.contains(order) {
-			return nil, ErrOrderNotFound
-		}
-		next := *order
 		if err := next.ApplyFill(fill.Quantity); err != nil {
 			return nil, fmt.Errorf("fill order %d: %w", fill.OrderID, err)
 		}
@@ -267,10 +276,48 @@ func (o *OrderBook) stageFills(fills []Fill) ([]domain.Order, error) {
 	return staged, nil
 }
 
-func (o *OrderBook) commitFill(next domain.Order) {
+func (o *OrderBook) stageCancels(
+	fills []Fill,
+	cancels []domain.OrderID,
+) ([]domain.Order, error) {
+	staged := make([]domain.Order, 0, len(cancels))
+	seen := make(map[domain.OrderID]struct{}, len(fills)+len(cancels))
+	for _, fill := range fills {
+		seen[fill.OrderID] = struct{}{}
+	}
+	for _, id := range cancels {
+		if _, duplicate := seen[id]; duplicate {
+			return nil, ErrDuplicateCancel
+		}
+		seen[id] = struct{}{}
+		next, err := o.copyResting(id)
+		if err != nil {
+			return nil, err
+		}
+		if err := next.Cancel(); err != nil {
+			return nil, fmt.Errorf("cancel order %d: %w", id, err)
+		}
+		staged = append(staged, next)
+	}
+	return staged, nil
+}
+
+func (o *OrderBook) copyResting(id domain.OrderID) (domain.Order, error) {
+	order, exists := o.orders[id]
+	if !exists {
+		return domain.Order{}, ErrOrderNotFound
+	}
+	if level := o.levelOf(order); level == nil || !level.contains(order) {
+		return domain.Order{}, ErrOrderNotFound
+	}
+	return *order, nil
+}
+
+func (o *OrderBook) commitOrder(next domain.Order) {
 	order := o.orders[next.ID()]
 	*order = next
-	if order.Status() != domain.OrderStatusFilled {
+	if status := order.Status(); status != domain.OrderStatusFilled &&
+		status != domain.OrderStatusCancelled {
 		return
 	}
 	level := o.levelOf(order)
@@ -535,6 +582,14 @@ func (b *OrderBook) BestOpposingOrderSnapshot(
 }
 
 func (o *OrderBook) CanFullyFill(incoming *domain.Order) (bool, error) {
+	return o.canFullyFill(incoming, false)
+}
+
+func (o *OrderBook) CanFullyFillSkippingOwnOrders(incoming *domain.Order) (bool, error) {
+	return o.canFullyFill(incoming, true)
+}
+
+func (o *OrderBook) canFullyFill(incoming *domain.Order, skipOwn bool) (bool, error) {
 	if o == nil {
 		return false, errors.New("order book is nil")
 	}
@@ -590,6 +645,9 @@ func (o *OrderBook) CanFullyFill(incoming *domain.Order) (bool, error) {
 				return false, ErrInvalidRestingStatus
 			}
 			if maker.AccountID() == incoming.AccountID() {
+				if skipOwn {
+					continue
+				}
 				return false, nil
 			}
 			if available >= remaining {

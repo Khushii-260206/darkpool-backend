@@ -48,6 +48,7 @@ type Engine struct {
 type matchingPlan struct {
 	Fills          []orderbook.Fill
 	Trades         []domain.Trade
+	Cancels        []domain.OrderID
 	Incoming       domain.Order
 	CancelIncoming bool
 }
@@ -123,7 +124,7 @@ func (e *Engine) Process(
 		return nil, ErrPostOnlyWouldTrade
 	}
 	if incoming.TimeInForce() == domain.TimeInForceFOK {
-		canFill, err := e.book.CanFullyFill(incoming)
+		canFill, err := e.canFullyFill(incoming)
 		if err != nil {
 			return nil, fmt.Errorf("check fill-or-kill liquidity: %w", err)
 		}
@@ -160,7 +161,7 @@ func (e *Engine) apply(
 	default:
 		resting = &result
 	}
-	if err := e.book.ApplyMatch(plan.Fills, resting); err != nil {
+	if err := e.book.ApplyMatchWithCancels(plan.Fills, plan.Cancels, resting); err != nil {
 		return nil, fmt.Errorf("apply match: %w", err)
 	}
 	*incoming = result
@@ -196,6 +197,9 @@ func (e *Engine) prepareMatchingPlan(
 			case SelfTradeCancelNewest:
 				plan.CancelIncoming = true
 				return false, nil
+			case SelfTradeCancelOldest:
+				plan.Cancels = append(plan.Cancels, maker.ID)
+				return true, nil
 			default:
 				return false, ErrInvalidSelfTradePrevention
 			}
@@ -295,6 +299,13 @@ func nextTradeID(
 		return 0, ErrTradeIDOverflow
 	}
 	return id, nil
+}
+
+func (e *Engine) canFullyFill(incoming *domain.Order) (bool, error) {
+	if e.selfTradePrevention == SelfTradeCancelOldest {
+		return e.book.CanFullyFillSkippingOwnOrders(incoming)
+	}
+	return e.book.CanFullyFill(incoming)
 }
 
 func (e *Engine) wouldCross(incoming *domain.Order) bool {
