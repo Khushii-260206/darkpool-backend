@@ -14,6 +14,9 @@ import (
 
 func bookSnapshot(t *testing.T, book *orderbook.OrderBook) []orderbook.OrderSnapshot {
 	t.Helper()
+	if err := book.CheckInvariants(); err != nil {
+		t.Fatal(err)
+	}
 	var snapshots []orderbook.OrderSnapshot
 	for _, side := range []domain.OrderSide{domain.OrderSideBuy, domain.OrderSideSell} {
 		err := book.WalkOpposingOrders(side, func(order orderbook.OrderSnapshot) (bool, error) {

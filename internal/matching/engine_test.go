@@ -125,6 +125,9 @@ func processMatchingOrder(
 	if err != nil {
 		t.Fatalf("Process() error = %v", err)
 	}
+	if err := engine.book.CheckInvariants(); err != nil {
+		t.Fatal(err)
+	}
 	return trades
 }
 
