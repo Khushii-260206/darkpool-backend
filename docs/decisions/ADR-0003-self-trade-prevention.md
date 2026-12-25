@@ -48,7 +48,7 @@ An order's quantity can therefore end up lower than the client submitted, and be
 
 ### Checks before matching
 
-- In both modes, a post-only order that would cross is rejected with `ErrPostOnlyWouldTrade`, even if the best resting order is its own.
+- In all modes, a post-only order that would cross is rejected with `ErrPostOnlyWouldTrade`, even if the best resting order is its own.
 - A fill-or-kill order that cannot fill completely is rejected with `ErrInsufficientLiquidity`. Nothing trades and no order changes. Cancel newest and decrement both count only the liquidity ahead of the account's own order; cancel oldest counts all other accounts' liquidity within the limit.
 
 ## Consequences

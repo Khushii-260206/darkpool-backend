@@ -310,3 +310,58 @@ func TestExecuteRejectsBandedSymbolWithoutReferencePrice(t *testing.T) {
 		t.Fatalf("calls = %d, sequence = %d; want 0, 0", exec.calls, seq.LastSequence())
 	}
 }
+
+func TestExecuteAllowsMarketOrderOnBandedSymbol(t *testing.T) {
+	base, _ := domain.NewAsset("BTC", "Bitcoin", 8)
+	quote, _ := domain.NewAsset("USD", "US Dollar", 2)
+	symbol, err := domain.NewSymbolWithConfig("BTC-USD", base, quote, 1, 1, domain.SymbolConfig{
+		MinQuantity:  1,
+		MaxQuantity:  1_000_000,
+		PriceBandBPS: 100,
+		Status:       domain.SymbolStatusTrading,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quantity, err := domain.NewQuantity(symbol, 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order, err := domain.NewOrder(1, "client", 1, symbol, domain.OrderSideBuy, domain.OrderTypeMarket, domain.TimeInForceIOC, nil, quantity, false, 1, testTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq, _ := New(0, 0)
+	exec := &fakeExecutor{}
+	if _, err := seq.Execute(context.Background(), exec, &order, testTime, 0, 0); err != nil {
+		t.Fatalf("Execute() error = %v", err)
+	}
+	if exec.calls != 1 {
+		t.Errorf("calls = %d, want 1", exec.calls)
+	}
+}
+
+func TestExecuteDoesNotConsumeSequenceWhenEngineNotReached(t *testing.T) {
+	for _, cause := range []error{matching.ErrNilOrder, matching.ErrNilContext, matching.ErrNilWorker} {
+		seq, _ := New(0, 0)
+		exec := &fakeExecutor{err: cause}
+		if _, err := seq.Execute(context.Background(), exec, nil, testTime, 0, 0); !errors.Is(err, cause) {
+			t.Fatalf("error = %v, want %v", err, cause)
+		}
+		if seq.LastSequence() != 0 {
+			t.Errorf("%v: sequence = %d, want 0", cause, seq.LastSequence())
+		}
+	}
+}
+
+func TestSequencerErrorsHaveRejectCodes(t *testing.T) {
+	cases := map[error]matching.RejectCode{
+		ErrReferencePriceRequired: matching.RejectPriceBandReferenceMissing,
+		ErrHalted:                 matching.RejectEngineUnavailable,
+	}
+	for err, want := range cases {
+		if got := matching.RejectCodeFor(err); got != want {
+			t.Errorf("RejectCodeFor(%v) = %q, want %q", err, got, want)
+		}
+	}
+}

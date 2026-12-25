@@ -1,6 +1,7 @@
 package matching
 
 import (
+	"context"
 	"errors"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
@@ -40,6 +41,8 @@ const (
 	RejectQuantityAboveMaximum      RejectCode = "QUANTITY_ABOVE_MAXIMUM"
 	RejectInsufficientLiquidity     RejectCode = "INSUFFICIENT_LIQUIDITY"
 	RejectSelfTrade                 RejectCode = "SELF_TRADE"
+	RejectEngineUnavailable         RejectCode = "ENGINE_UNAVAILABLE"
+	RejectRequestCanceled           RejectCode = "REQUEST_CANCELED"
 )
 
 var rejectRules = []struct {
@@ -88,6 +91,10 @@ var rejectRules = []struct {
 	{domain.ErrInvalidOrderQuantity, RejectInvalidQuantity},
 	{ErrInsufficientLiquidity, RejectInsufficientLiquidity},
 	{ErrSelfTrade, RejectSelfTrade},
+	{ErrEngineUnavailable, RejectEngineUnavailable},
+	{ErrWorkerClosed, RejectEngineUnavailable},
+	{context.Canceled, RejectRequestCanceled},
+	{context.DeadlineExceeded, RejectRequestCanceled},
 }
 
 func RejectCodeFor(err error) RejectCode {

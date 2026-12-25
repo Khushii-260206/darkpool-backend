@@ -20,8 +20,8 @@ var (
 	ErrTradeIDOverflow        = errors.New("trade ID overflow")
 	ErrTradeIDMismatch        = errors.New("executor returned trades with unexpected IDs")
 	ErrInvalidExecutedAt      = errors.New("execution timestamp is required")
-	ErrReferencePriceRequired = errors.New("symbol has a price band: use ExecuteWithReferencePrice")
-	ErrHalted                 = errors.New("sequencer halted: engine state may be inconsistent with assigned IDs")
+	ErrReferencePriceRequired = fmt.Errorf("%w: use ExecuteWithReferencePrice", matching.ErrInvalidPriceBandReference)
+	ErrHalted                 = fmt.Errorf("%w: sequencer halted: state may be inconsistent with assigned IDs", matching.ErrEngineUnavailable)
 )
 
 type Executor interface {
@@ -70,7 +70,9 @@ func (s *Sequencer) Execute(
 	takerFee int64,
 	makerFee int64,
 ) ([]domain.Trade, error) {
-	if incoming != nil && incoming.Symbol().PriceBandBPS() != 0 {
+	if incoming != nil &&
+		incoming.Type() == domain.OrderTypeLimit &&
+		incoming.Symbol().PriceBandBPS() != 0 {
 		return nil, ErrReferencePriceRequired
 	}
 
@@ -153,6 +155,9 @@ func (s *Sequencer) ExecuteWithReferencePrice(
 
 func neverReachedEngine(err error) bool {
 	return errors.Is(err, matching.ErrWorkerClosed) ||
+		errors.Is(err, matching.ErrNilWorker) ||
+		errors.Is(err, matching.ErrNilContext) ||
+		errors.Is(err, matching.ErrNilOrder) ||
 		errors.Is(err, context.Canceled) ||
 		errors.Is(err, context.DeadlineExceeded)
 }

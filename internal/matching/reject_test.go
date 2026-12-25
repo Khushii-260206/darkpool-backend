@@ -1,6 +1,7 @@
 package matching
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -190,6 +191,8 @@ func TestEveryRejectCode(t *testing.T) {
 			s.tif, s.quantity = domain.TimeInForceFOK, 2000
 		})},
 		{RejectSelfTrade, edited(fixture, func(s *orderSpec) { s.account = 1 })},
+		{RejectEngineUnavailable, func(_ *testing.T, _ orderSpec) error { return ErrWorkerClosed }},
+		{RejectRequestCanceled, func(_ *testing.T, _ orderSpec) error { return context.Canceled }},
 		{RejectInternalError, func(_ *testing.T, _ orderSpec) error { return ErrTradeIDOverflow }},
 	}
 
@@ -225,7 +228,8 @@ func TestRejectCodeForWrappedAndUnknownErrors(t *testing.T) {
 		{nil, RejectNone},
 		{errors.New("boom"), RejectInternalError},
 		{fmt.Errorf("validate incoming order: %w", orderbook.ErrDuplicateOrder), RejectDuplicateOrder},
-		{ErrWorkerClosed, RejectInternalError},
+		{ErrEngineUnavailable, RejectEngineUnavailable},
+		{context.DeadlineExceeded, RejectRequestCanceled},
 	}
 	for _, tc := range cases {
 		if got := RejectCodeFor(tc.err); got != tc.want {

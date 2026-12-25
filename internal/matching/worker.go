@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
+	"gitlab.com/Khushii_260206/darkpool-backend/internal/orderbook"
 )
 
 var (
@@ -16,12 +17,14 @@ var (
 	ErrWorkerClosed         = errors.New("matching worker is closed")
 	ErrNilContext           = errors.New("context is nil")
 	ErrWorkerPanic          = errors.New("matching worker recovered from panic")
+	ErrEngineUnavailable    = errors.New("matching engine is unavailable")
 )
 
 type executionRequest struct {
 	ctx       context.Context
 	incoming  *domain.Order
 	execution ExecutionMetadata
+	read      func(*orderbook.OrderBook)
 	result    chan executionResult
 }
 
@@ -86,6 +89,11 @@ func (w *Worker) processRequest(request executionRequest) (trades []domain.Trade
 		return nil, err
 	}
 
+	if request.read != nil {
+		request.read(w.engine.book)
+		return nil, nil
+	}
+
 	return w.process(request.incoming, request.execution)
 }
 
@@ -103,17 +111,57 @@ func (w *Worker) Submit(ctx context.Context, incoming *domain.Order, execution E
 		return nil, err
 	}
 
-	request := executionRequest{
+	result := w.do(executionRequest{
 		ctx:       ctx,
 		incoming:  incoming,
 		execution: execution,
-		result:    make(chan executionResult, 1),
+	})
+	return result.trades, result.err
+}
+
+func (w *Worker) Depth(ctx context.Context, limit int) (orderbook.Depth, error) {
+	var depth orderbook.Depth
+	var depthErr error
+	err := w.read(ctx, func(book *orderbook.OrderBook) {
+		depth, depthErr = book.Depth(limit)
+	})
+	if err != nil {
+		return orderbook.Depth{}, err
 	}
+	return depth, depthErr
+}
+
+func (w *Worker) CheckInvariants(ctx context.Context) error {
+	var invariantErr error
+	err := w.read(ctx, func(book *orderbook.OrderBook) {
+		invariantErr = book.CheckInvariants()
+	})
+	if err != nil {
+		return err
+	}
+	return invariantErr
+}
+
+func (w *Worker) read(ctx context.Context, read func(*orderbook.OrderBook)) error {
+	if w == nil {
+		return ErrNilWorker
+	}
+	if ctx == nil {
+		return ErrNilContext
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return w.do(executionRequest{ctx: ctx, read: read}).err
+}
+
+func (w *Worker) do(request executionRequest) executionResult {
+	request.result = make(chan executionResult, 1)
 
 	w.mu.Lock()
 	if w.closing {
 		w.mu.Unlock()
-		return nil, ErrWorkerClosed
+		return executionResult{err: ErrWorkerClosed}
 	}
 	w.submitters.Add(1)
 	w.activeSubmitters++
@@ -128,14 +176,13 @@ func (w *Worker) Submit(ctx context.Context, incoming *domain.Order, execution E
 
 	select {
 	case w.requests <- request:
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	case <-request.ctx.Done():
+		return executionResult{err: request.ctx.Err()}
 	case <-w.stop:
-		return nil, ErrWorkerClosed
+		return executionResult{err: ErrWorkerClosed}
 	}
 
-	result := <-request.result
-	return result.trades, result.err
+	return <-request.result
 }
 
 func (w *Worker) Close() error {
