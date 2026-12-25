@@ -49,6 +49,7 @@ type matchingPlan struct {
 	Fills          []orderbook.Fill
 	Trades         []domain.Trade
 	Cancels        []domain.OrderID
+	Decrements     []orderbook.Fill
 	Incoming       domain.Order
 	CancelIncoming bool
 }
@@ -147,7 +148,7 @@ func (e *Engine) apply(
 	var resting *domain.Order
 	var outcome error
 	switch {
-	case result.Status() == domain.OrderStatusFilled:
+	case result.Status().IsTerminal():
 	case plan.CancelIncoming:
 		if err := result.Cancel(); err != nil {
 			return nil, fmt.Errorf("cancel self-trading incoming order: %w", err)
@@ -161,7 +162,12 @@ func (e *Engine) apply(
 	default:
 		resting = &result
 	}
-	if err := e.book.ApplyMatchWithCancels(plan.Fills, plan.Cancels, resting); err != nil {
+	if err := e.book.ApplyChanges(orderbook.MatchChanges{
+		Fills:      plan.Fills,
+		Cancels:    plan.Cancels,
+		Decrements: plan.Decrements,
+		Resting:    resting,
+	}); err != nil {
 		return nil, fmt.Errorf("apply match: %w", err)
 	}
 	*incoming = result
@@ -183,7 +189,7 @@ func (e *Engine) prepareMatchingPlan(
 	}
 	var tradeIndex int64
 	err := e.book.WalkOpposingOrders(incoming.Side(), func(maker orderbook.OrderSnapshot) (bool, error) {
-		if taker.RemainingQuantity() <= 0 {
+		if taker.Status().IsTerminal() || taker.RemainingQuantity() <= 0 {
 			return false, nil
 		}
 		if err := validateMakerSnapshot(maker, taker); err != nil {
@@ -200,6 +206,8 @@ func (e *Engine) prepareMatchingPlan(
 			case SelfTradeCancelOldest:
 				plan.Cancels = append(plan.Cancels, maker.ID)
 				return true, nil
+			case SelfTradeDecrementBoth:
+				return plan.decrementBoth(maker)
 			default:
 				return false, ErrInvalidSelfTradePrevention
 			}

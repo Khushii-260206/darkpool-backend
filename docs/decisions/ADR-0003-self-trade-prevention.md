@@ -10,7 +10,7 @@ An account must never trade with itself. A self-trade changes no ownership but r
 
 ## Decision
 
-Self-trade prevention is configured per engine with `WithSelfTradePrevention`. The default is **cancel newest** (`SelfTradeCancelNewest`); **cancel oldest** (`SelfTradeCancelOldest`) can be selected instead.
+Self-trade prevention is configured per engine with `WithSelfTradePrevention`. The default is **cancel newest** (`SelfTradeCancelNewest`); **cancel oldest** (`SelfTradeCancelOldest`) or **decrement both** (`SelfTradeDecrementBoth`) can be selected instead.
 
 ### Cancel newest
 
@@ -35,17 +35,28 @@ When matching reaches a crossing resting order owned by the incoming order's acc
 
 `Process` does not yet report which resting orders it cancelled. This must be added before balances are reserved against resting orders.
 
+### Decrement both
+
+When matching reaches a crossing resting order owned by the incoming order's account, both orders are reduced by the smaller of their two remaining quantities. No trade is recorded.
+
+- An order with nothing left after the reduction is cancelled. Its quantity is not reduced.
+- An order with something left has its total quantity reduced. Its filled quantity is unchanged and a resting order keeps its priority.
+- Matching continues while the incoming order has quantity left.
+- The changes are applied together with the fills. If matching fails, none of them happen.
+
+An order's quantity can therefore end up lower than the client submitted, and below the symbol minimum. `Process` does not yet report which resting orders were reduced or cancelled.
+
 ### Checks before matching
 
 - In both modes, a post-only order that would cross is rejected with `ErrPostOnlyWouldTrade`, even if the best resting order is its own.
-- A fill-or-kill order that cannot fill completely is rejected with `ErrInsufficientLiquidity`. Nothing trades and no order changes. Cancel newest counts only the liquidity ahead of the account's own order; cancel oldest counts all other accounts' liquidity within the limit.
+- A fill-or-kill order that cannot fill completely is rejected with `ErrInsufficientLiquidity`. Nothing trades and no order changes. Cancel newest and decrement both count only the liquidity ahead of the account's own order; cancel oldest counts all other accounts' liquidity within the limit.
 
 ## Consequences
 
 ### Positive
 
 - With the default, resting orders are never changed by the account's own incoming order.
-- Both modes are deterministic.
+- All modes are deterministic.
 
 ### Negative
 
@@ -62,7 +73,7 @@ When matching reaches a crossing resting order owned by the incoming order's acc
 ### Alternative 2: Decrement both
 
 - Description: Reduce both orders by the overlapping quantity without recording a trade.
-- Reason for rejection: Not the default because it changes two orders and needs its own event reporting. It is planned as an additional mode.
+- Reason for rejection: Not the default because it changes two orders and needs its own event reporting. It is available as an option.
 
 ### Alternative 3: Reject the whole incoming order
 

@@ -8,7 +8,7 @@ import (
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
 )
 
-func TestOrderBookApplyMatchWithCancelsIsAllOrNothing(t *testing.T) {
+func TestOrderBookApplyChangesWithCancelsIsAllOrNothing(t *testing.T) {
 	cases := []struct {
 		name    string
 		cancels func(first, second domain.OrderID) []domain.OrderID
@@ -36,10 +36,13 @@ func TestOrderBookApplyMatchWithCancelsIsAllOrNothing(t *testing.T) {
 			}
 			before := restingSnapshots(t, book)
 
-			err = book.ApplyMatchWithCancels([]Fill{{OrderID: first.ID(), Quantity: fill}}, tc.cancels(first.ID(), second.ID()), nil)
+			err = book.ApplyChanges(MatchChanges{
+				Fills:   []Fill{{OrderID: first.ID(), Quantity: fill}},
+				Cancels: tc.cancels(first.ID(), second.ID()),
+			})
 
 			if !errors.Is(err, tc.want) {
-				t.Fatalf("ApplyMatchWithCancels() error = %v, want %v", err, tc.want)
+				t.Fatalf("ApplyChanges() error = %v, want %v", err, tc.want)
 			}
 			if got := restingSnapshots(t, book); !reflect.DeepEqual(got, before) {
 				t.Errorf("book changed:\n got %+v\nwant %+v", got, before)

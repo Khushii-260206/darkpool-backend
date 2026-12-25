@@ -15,7 +15,7 @@ var (
 	ErrOrderNotFilled             = errors.New("order is not fully filled")
 	ErrInvalidIncomingOrderStatus = errors.New("incoming order must be NEW")
 	ErrDuplicateFill              = errors.New("order is filled more than once in one match")
-	ErrDuplicateCancel            = errors.New("order is cancelled and also filled or cancelled again in one match")
+	ErrDuplicateCancel            = errors.New("order is changed more than once in one match")
 )
 
 type OrderBook struct {
@@ -225,32 +225,44 @@ func (o *OrderBook) ApplyOrderFill(
 	return o.ApplyMatch([]Fill{{OrderID: id, Quantity: quantity}}, nil)
 }
 
-func (o *OrderBook) ApplyMatch(fills []Fill, resting *domain.Order) error {
-	return o.ApplyMatchWithCancels(fills, nil, resting)
+type MatchChanges struct {
+	Fills      []Fill
+	Cancels    []domain.OrderID
+	Decrements []Fill
+	Resting    *domain.Order
 }
 
-func (o *OrderBook) ApplyMatchWithCancels(
-	fills []Fill,
-	cancels []domain.OrderID,
-	resting *domain.Order,
-) error {
+func (o *OrderBook) ApplyMatch(fills []Fill, resting *domain.Order) error {
+	return o.ApplyChanges(MatchChanges{Fills: fills, Resting: resting})
+}
+
+func (o *OrderBook) ApplyChanges(changes MatchChanges) error {
 	if o == nil {
 		return errors.New("order book is nil")
 	}
-	staged, err := o.stageFills(fills)
+	staged, err := o.stageFills(changes.Fills)
 	if err != nil {
 		return err
 	}
-	cancelled, err := o.stageCancels(fills, cancels)
+	seen := make(map[domain.OrderID]struct{}, len(staged))
+	for _, fill := range changes.Fills {
+		seen[fill.OrderID] = struct{}{}
+	}
+	cancelled, err := o.stageCancels(changes.Cancels, seen)
 	if err != nil {
 		return err
 	}
-	if resting != nil {
-		if err := o.AddOrder(resting); err != nil {
+	decremented, err := o.stageDecrements(changes.Decrements, seen)
+	if err != nil {
+		return err
+	}
+	if changes.Resting != nil {
+		if err := o.AddOrder(changes.Resting); err != nil {
 			return fmt.Errorf("add resting order: %w", err)
 		}
 	}
-	for _, next := range append(staged, cancelled...) {
+	staged = append(staged, cancelled...)
+	for _, next := range append(staged, decremented...) {
 		o.commitOrder(next)
 	}
 	return nil
@@ -277,14 +289,10 @@ func (o *OrderBook) stageFills(fills []Fill) ([]domain.Order, error) {
 }
 
 func (o *OrderBook) stageCancels(
-	fills []Fill,
 	cancels []domain.OrderID,
+	seen map[domain.OrderID]struct{},
 ) ([]domain.Order, error) {
 	staged := make([]domain.Order, 0, len(cancels))
-	seen := make(map[domain.OrderID]struct{}, len(fills)+len(cancels))
-	for _, fill := range fills {
-		seen[fill.OrderID] = struct{}{}
-	}
 	for _, id := range cancels {
 		if _, duplicate := seen[id]; duplicate {
 			return nil, ErrDuplicateCancel
@@ -296,6 +304,28 @@ func (o *OrderBook) stageCancels(
 		}
 		if err := next.Cancel(); err != nil {
 			return nil, fmt.Errorf("cancel order %d: %w", id, err)
+		}
+		staged = append(staged, next)
+	}
+	return staged, nil
+}
+
+func (o *OrderBook) stageDecrements(
+	decrements []Fill,
+	seen map[domain.OrderID]struct{},
+) ([]domain.Order, error) {
+	staged := make([]domain.Order, 0, len(decrements))
+	for _, decrement := range decrements {
+		if _, duplicate := seen[decrement.OrderID]; duplicate {
+			return nil, ErrDuplicateCancel
+		}
+		seen[decrement.OrderID] = struct{}{}
+		next, err := o.copyResting(decrement.OrderID)
+		if err != nil {
+			return nil, err
+		}
+		if err := next.Decrement(decrement.Quantity); err != nil {
+			return nil, fmt.Errorf("decrement order %d: %w", decrement.OrderID, err)
 		}
 		staged = append(staged, next)
 	}

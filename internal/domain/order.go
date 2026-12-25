@@ -270,6 +270,21 @@ func (o *Order) ApplyFill(fill Quantity) error {
 	return nil
 }
 
+func (o *Order) Decrement(by Quantity) error {
+	if o == nil ||
+		(o.status != OrderStatusOpen && o.status != OrderStatusPartiallyFilled) {
+		return ErrOrderNotDecrementable
+	}
+	units := by.Units()
+	if by.Symbol() != o.symbol ||
+		!by.IsValid() ||
+		units >= o.RemainingQuantity() {
+		return ErrInvalidOrderDecrement
+	}
+	o.quantity.units -= units
+	return nil
+}
+
 func (o *Order) Cancel() error {
 	if o == nil {
 		return ErrOrderNotCancellable
@@ -304,6 +319,8 @@ var (
 	ErrOrderFillSymbolMismatch     = errors.New("order fill symbol does not match order symbol")
 	ErrOrderOverfill               = errors.New("order fill exceeds remaining quantity")
 	ErrOrderNotCancellable         = errors.New("order is not in a cancellable state")
+	ErrOrderNotDecrementable       = errors.New("order is not in a decrementable state")
+	ErrInvalidOrderDecrement       = errors.New("order decrement must be a valid quantity smaller than the remainder")
 	ErrInvalidOrderTransition      = errors.New("invalid order status transition")
 	ErrPostOnlyRequiresGTC         = errors.New("post-only orders must use GTC")
 )
