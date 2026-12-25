@@ -220,7 +220,7 @@ func (s Symbol) ValidateQuantity(quantity uint64) error {
 		return err
 	}
 	if quantity < s.minQuantity {
-		return ErrInvalidQuantity
+		return ErrQuantityBelowMinimum
 	}
 	return nil
 }
@@ -229,10 +229,11 @@ func (s Symbol) ValidateExecutionQuantity(quantity uint64) error {
 	if !s.IsValid() {
 		return ErrInvalidQuantitySymbol
 	}
-	if quantity == 0 ||
-		quantity > math.MaxInt64 ||
-		quantity > s.maxQuantity {
+	if quantity == 0 {
 		return ErrInvalidQuantity
+	}
+	if quantity > math.MaxInt64 || quantity > s.maxQuantity {
+		return ErrQuantityAboveMaximum
 	}
 	if quantity%s.lotSize != 0 {
 		return ErrQuantityNotOnLot

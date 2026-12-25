@@ -1,11 +1,16 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 var (
 	ErrInvalidQuantitySymbol = errors.New("quantity symbol is invalid")
 	ErrInvalidQuantity       = errors.New("quantity must be greater than zero and within symbol limits")
 	ErrQuantityNotOnLot      = errors.New("quantity does not match symbol lot size")
+	ErrQuantityBelowMinimum  = fmt.Errorf("%w: below symbol minimum", ErrInvalidQuantity)
+	ErrQuantityAboveMaximum  = fmt.Errorf("%w: above symbol maximum", ErrInvalidQuantity)
 )
 
 type Quantity struct {

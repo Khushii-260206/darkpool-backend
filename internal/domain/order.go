@@ -374,7 +374,7 @@ func NewOrder(
 		return Order{}, ErrOrderQuantitySymbolMismatch
 	}
 	if err := symbol.ValidateQuantity(uint64(quantity.Units())); err != nil {
-		return Order{}, ErrInvalidOrderQuantity
+		return Order{}, fmt.Errorf("%w: %w", ErrInvalidOrderQuantity, err)
 	}
 	switch orderType {
 	case OrderTypeLimit:
