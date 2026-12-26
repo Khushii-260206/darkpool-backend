@@ -21,11 +21,33 @@ var (
 
 type OrderBook struct {
 	symbol    domain.Symbol
-	bids      []*PriceLevel
-	asks      []*PriceLevel
+	bids      levelTree
+	asks      levelTree
 	bidLevels map[int64]*PriceLevel
 	askLevels map[int64]*PriceLevel
 	orders    map[domain.OrderID]*domain.Order
+	free      []*domain.Order
+	spare     []*PriceLevel
+}
+
+const maxPooled = 1024
+
+func (o *OrderBook) newOrder(value domain.Order) *domain.Order {
+	if last := len(o.free) - 1; last >= 0 {
+		order := o.free[last]
+		o.free = o.free[:last]
+		*order = value
+		return order
+	}
+	order := value
+	return &order
+}
+
+func (o *OrderBook) release(order *domain.Order) {
+	if len(o.free) < maxPooled {
+		*order = domain.Order{}
+		o.free = append(o.free, order)
+	}
 }
 
 type OrderSnapshot struct {
@@ -49,8 +71,6 @@ func NewOrderBook(symbol domain.Symbol) (*OrderBook, error) {
 	}
 	return &OrderBook{
 		symbol:    symbol,
-		bids:      make([]*PriceLevel, 0),
-		asks:      make([]*PriceLevel, 0),
 		bidLevels: make(map[int64]*PriceLevel),
 		askLevels: make(map[int64]*PriceLevel),
 		orders:    make(map[domain.OrderID]*domain.Order),
@@ -117,31 +137,36 @@ func (o *OrderBook) WalkOpposingOrders(
 	if o == nil {
 		return errors.New("order book is nil")
 	}
-	var opposingLevels []*PriceLevel
+	var opposing *levelTree
 	switch side {
 	case domain.OrderSideBuy:
-		opposingLevels = o.asks
+		opposing = &o.asks
 	case domain.OrderSideSell:
-		opposingLevels = o.bids
+		opposing = &o.bids
 	default:
 		return ErrInvalidOrderSide
 	}
-	for _, level := range opposingLevels {
+	var walkErr error
+	opposing.walk(func(_ int64, level *PriceLevel) bool {
 		if level == nil {
-			return errors.New("nil price level in order book")
+			walkErr = errors.New("nil price level in order book")
+			return false
 		}
 		for element := level.orders.Front(); element != nil; element = element.Next() {
 			order, ok := element.Value.(*domain.Order)
 			if !ok || order == nil {
-				return ErrCorruptPriceLevelOrder
+				walkErr = ErrCorruptPriceLevelOrder
+				return false
 			}
 			more, err := visit(snapshotOf(order))
 			if err != nil || !more {
-				return err
+				walkErr = err
+				return false
 			}
 		}
-	}
-	return nil
+		return true
+	})
+	return walkErr
 }
 
 func (o *OrderBook) validateOrder(
@@ -295,12 +320,11 @@ func (o *OrderBook) placeResting(
 			return fmt.Errorf("add resting order: %w", err)
 		}
 	}
-	if detached != nil && detached.level.IsEmpty() {
-		if detached.order.Side() == domain.OrderSideBuy {
-			o.removeBidLevel(detached.level.Price().Units())
-		} else {
-			o.removeAskLevel(detached.level.Price().Units())
+	if detached != nil {
+		if detached.level.IsEmpty() {
+			o.removeLevel(detached.order.Side(), detached.level)
 		}
+		o.release(detached.order)
 	}
 	return nil
 }
@@ -320,23 +344,25 @@ func (o *OrderBook) detach(id domain.OrderID) (*detachedOrder, error) {
 	if level == nil {
 		return nil, ErrOrderNotFound
 	}
-	for element := level.orders.Front(); element != nil; element = element.Next() {
-		if element.Value == order {
-			detached := &detachedOrder{order: order, level: level, next: element.Next()}
-			level.orders.Remove(element)
-			delete(o.orders, id)
-			return detached, nil
-		}
+	element, exists := level.index[id]
+	if !exists || element.Value != order {
+		return nil, ErrOrderNotFound
 	}
-	return nil, ErrOrderNotFound
+	detached := &detachedOrder{order: order, level: level, next: element.Next()}
+	level.orders.Remove(element)
+	delete(level.index, id)
+	delete(o.orders, id)
+	return detached, nil
 }
 
 func (o *OrderBook) reattach(detached *detachedOrder) {
+	var element *list.Element
 	if detached.next == nil {
-		detached.level.orders.PushBack(detached.order)
+		element = detached.level.orders.PushBack(detached.order)
 	} else {
-		detached.level.orders.InsertBefore(detached.order, detached.next)
+		element = detached.level.orders.InsertBefore(detached.order, detached.next)
 	}
+	detached.level.index[detached.order.ID()] = element
 	o.orders[detached.order.ID()] = detached.order
 }
 
@@ -433,10 +459,14 @@ func (o *OrderBook) commitOrder(next domain.Order) {
 	level := o.levelOf(order)
 	level.removeOrder(order.ID())
 	delete(o.orders, order.ID())
-	if !level.IsEmpty() {
-		return
+	if level.IsEmpty() {
+		o.removeLevel(order.Side(), level)
 	}
-	if order.Side() == domain.OrderSideBuy {
+	o.release(order)
+}
+
+func (o *OrderBook) removeLevel(side domain.OrderSide, level *PriceLevel) {
+	if side == domain.OrderSideBuy {
 		o.removeBidLevel(level.Price().Units())
 	} else {
 		o.removeAskLevel(level.Price().Units())
@@ -490,12 +520,9 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	cancelErr := order.Cancel()
 	delete(o.orders, id)
 	if level.IsEmpty() {
-		if order.Side() == domain.OrderSideBuy {
-			o.removeBidLevel(price.Units())
-		} else {
-			o.removeAskLevel(price.Units())
-		}
+		o.removeLevel(order.Side(), level)
 	}
+	o.release(order)
 	return cancelErr
 }
 
@@ -529,139 +556,122 @@ func (o *OrderBook) RemoveFilledOrder(id domain.OrderID) error {
 	}
 	delete(o.orders, id)
 	if level.IsEmpty() {
-		if order.Side() == domain.OrderSideBuy {
-			o.removeBidLevel(price.Units())
-		} else {
-			o.removeAskLevel(price.Units())
-		}
+		o.removeLevel(order.Side(), level)
 	}
+	o.release(order)
 	return nil
 }
 
 func (o *OrderBook) BestBid() (domain.Price, bool) {
-	if len(o.bids) == 0 {
+	level, ok := o.bids.first()
+	if !ok {
 		return domain.Price{}, false
 	}
-	return o.bids[0].Price(), true
+	return level.Price(), true
 }
 
 func (o *OrderBook) BestAsk() (domain.Price, bool) {
-	if len(o.asks) == 0 {
+	level, ok := o.asks.first()
+	if !ok {
 		return domain.Price{}, false
 	}
-	return o.asks[0].Price(), true
+	return level.Price(), true
 }
 
 func (o *OrderBook) AddOrder(order *domain.Order) error {
 	if order == nil {
 		return ErrNilOrder
 	}
-	ownedOrder := *order
-	status := ownedOrder.Status()
+	status := order.Status()
 	if status != domain.OrderStatusOpen &&
 		status != domain.OrderStatusPartiallyFilled {
 		return ErrInvalidRestingStatus
 	}
-	if err := o.validateOrder(&ownedOrder, status); err != nil {
+	if err := o.validateOrder(order, status); err != nil {
 		return err
 	}
-	if ownedOrder.Type() != domain.OrderTypeLimit {
+	if order.Type() != domain.OrderTypeLimit {
 		return ErrInvalidOrderType
 	}
-	price, hasPrice := ownedOrder.Price()
+	price, hasPrice := order.Price()
 	if !hasPrice {
 		return ErrInvalidOrderType
 	}
-	if ownedOrder.Side() == domain.OrderSideBuy {
-		return o.addBid(&ownedOrder, price)
+	owned := o.newOrder(*order)
+	var err error
+	if owned.Side() == domain.OrderSideBuy {
+		err = o.addBid(owned, price)
+	} else {
+		err = o.addAsk(owned, price)
 	}
-	return o.addAsk(&ownedOrder, price)
+	if err != nil {
+		o.release(owned)
+	}
+	return err
 }
 
 func (o *OrderBook) removeBidLevel(priceUnits int64) {
-	for i, level := range o.bids {
-		if level.Price().Units() == priceUnits {
-			o.bids = append(o.bids[:i], o.bids[i+1:]...)
-			delete(o.bidLevels, priceUnits)
-			return
-		}
-	}
-}
-
-func (o *OrderBook) addBid(
-	order *domain.Order,
-	price domain.Price,
-) error {
-	priceUnits := price.Units()
 	if level, exists := o.bidLevels[priceUnits]; exists {
-		if err := level.addOrder(order); err != nil {
-			return err
-		}
-		o.orders[order.ID()] = order
-		return nil
+		o.bids.remove(-priceUnits)
+		delete(o.bidLevels, priceUnits)
+		o.releaseLevel(level)
 	}
-	level, err := NewPriceLevel(price)
-	if err != nil {
-		return err
-	}
-	if err := level.addOrder(order); err != nil {
-		return err
-	}
-	insertAt := len(o.bids)
-	for i, existing := range o.bids {
-		if priceUnits > existing.Price().Units() {
-			insertAt = i
-			break
-		}
-	}
-	o.bids = append(o.bids, nil)
-	copy(o.bids[insertAt+1:], o.bids[insertAt:])
-	o.bids[insertAt] = level
-	o.bidLevels[priceUnits] = level
-	o.orders[order.ID()] = order
-	return nil
 }
 
 func (o *OrderBook) removeAskLevel(priceUnits int64) {
-	for i, level := range o.asks {
-		if level.Price().Units() == priceUnits {
-			o.asks = append(o.asks[:i], o.asks[i+1:]...)
-			delete(o.askLevels, priceUnits)
-			return
-		}
+	if level, exists := o.askLevels[priceUnits]; exists {
+		o.asks.remove(priceUnits)
+		delete(o.askLevels, priceUnits)
+		o.releaseLevel(level)
 	}
 }
 
-func (o *OrderBook) addAsk(
+func (o *OrderBook) newLevel(price domain.Price) (*PriceLevel, error) {
+	if last := len(o.spare) - 1; last >= 0 {
+		level := o.spare[last]
+		o.spare = o.spare[:last]
+		level.price = price
+		return level, nil
+	}
+	return NewPriceLevel(price)
+}
+
+func (o *OrderBook) releaseLevel(level *PriceLevel) {
+	if level.IsEmpty() && len(o.spare) < maxPooled {
+		o.spare = append(o.spare, level)
+	}
+}
+
+func (o *OrderBook) addBid(order *domain.Order, price domain.Price) error {
+	return o.addToSide(&o.bids, o.bidLevels, -price.Units(), order, price)
+}
+
+func (o *OrderBook) addAsk(order *domain.Order, price domain.Price) error {
+	return o.addToSide(&o.asks, o.askLevels, price.Units(), order, price)
+}
+
+func (o *OrderBook) addToSide(
+	tree *levelTree,
+	levels map[int64]*PriceLevel,
+	key int64,
 	order *domain.Order,
 	price domain.Price,
 ) error {
-	priceUnits := price.Units()
-	if level, exists := o.askLevels[priceUnits]; exists {
-		if err := level.addOrder(order); err != nil {
+	level, exists := levels[price.Units()]
+	if !exists {
+		created, err := o.newLevel(price)
+		if err != nil {
 			return err
 		}
-		o.orders[order.ID()] = order
-		return nil
-	}
-	level, err := NewPriceLevel(price)
-	if err != nil {
-		return err
+		level = created
 	}
 	if err := level.addOrder(order); err != nil {
 		return err
 	}
-	insertAt := len(o.asks)
-	for i, existing := range o.asks {
-		if priceUnits < existing.Price().Units() {
-			insertAt = i
-			break
-		}
+	if !exists {
+		tree.insert(key, level)
+		levels[price.Units()] = level
 	}
-	o.asks = append(o.asks, nil)
-	copy(o.asks[insertAt+1:], o.asks[insertAt:])
-	o.asks[insertAt] = level
-	o.askLevels[priceUnits] = level
 	o.orders[order.ID()] = order
 	return nil
 }
@@ -672,15 +682,9 @@ func (b *OrderBook) BestOpposingOrderSnapshot(
 	var level *PriceLevel
 	switch side {
 	case domain.OrderSideBuy:
-		if len(b.asks) == 0 {
-			return OrderSnapshot{}, false
-		}
-		level = b.asks[0]
+		level, _ = b.asks.first()
 	case domain.OrderSideSell:
-		if len(b.bids) == 0 {
-			return OrderSnapshot{}, false
-		}
-		level = b.bids[0]
+		level, _ = b.bids.first()
 	default:
 		return OrderSnapshot{}, false
 	}
@@ -713,58 +717,67 @@ func (o *OrderBook) canFullyFill(incoming *domain.Order, skipOwn bool) (bool, er
 	if remaining <= 0 {
 		return false, nil
 	}
-	var opposingLevels []*PriceLevel
+	var opposing *levelTree
 	switch incoming.Side() {
 	case domain.OrderSideBuy:
-		opposingLevels = o.asks
+		opposing = &o.asks
 	case domain.OrderSideSell:
-		opposingLevels = o.bids
+		opposing = &o.bids
 	default:
 		return false, ErrInvalidOrderSide
 	}
-	for _, level := range opposingLevels {
+	var (
+		full    bool
+		walkErr error
+	)
+	stop := func(result bool, err error) bool {
+		full, walkErr = result, err
+		return false
+	}
+	opposing.walk(func(_ int64, level *PriceLevel) bool {
 		if level == nil {
-			return false, errors.New("nil price level in order book")
+			return stop(false, errors.New("nil price level in order book"))
 		}
 		levelPrice := level.Price()
 		if incoming.Type() == domain.OrderTypeLimit {
 			limitPrice, exists := incoming.Price()
 			if !exists {
-				return false, ErrInvalidOrderType
+				return stop(false, ErrInvalidOrderType)
 			}
 			if incoming.Side() == domain.OrderSideBuy &&
 				levelPrice.Units() > limitPrice.Units() {
-				break
+				return stop(false, nil)
 			}
 			if incoming.Side() == domain.OrderSideSell &&
 				levelPrice.Units() < limitPrice.Units() {
-				break
+				return stop(false, nil)
 			}
 		}
 		for element := level.orders.Front(); element != nil; element = element.Next() {
 			maker, ok := element.Value.(*domain.Order)
 			if !ok || maker == nil {
-				return false, errors.New("invalid order stored in price level")
+				return stop(false, errors.New("invalid order stored in price level"))
 			}
 			if maker.Status() != domain.OrderStatusOpen &&
 				maker.Status() != domain.OrderStatusPartiallyFilled {
-				return false, ErrInvalidRestingStatus
+				return stop(false, ErrInvalidRestingStatus)
 			}
 			available := maker.RemainingQuantity()
 			if available <= 0 {
-				return false, ErrInvalidRestingStatus
+				return stop(false, ErrInvalidRestingStatus)
 			}
 			if maker.AccountID() == incoming.AccountID() {
 				if skipOwn {
 					continue
 				}
-				return false, nil
+				return stop(false, nil)
 			}
 			if available >= remaining {
-				return true, nil
+				return stop(true, nil)
 			}
 			remaining -= available
 		}
-	}
-	return false, nil
+		return true
+	})
+	return full, walkErr
 }

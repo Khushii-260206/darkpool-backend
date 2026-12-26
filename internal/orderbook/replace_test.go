@@ -75,7 +75,7 @@ func TestReplaceRemovesEmptyLevelAndRejectsBadTargets(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(book.bids) != 0 || len(book.asks) != 0 {
-		t.Fatalf("levels left: %d bids, %d asks", len(book.bids), len(book.asks))
+	if book.bids.len() != 0 || book.asks.len() != 0 {
+		t.Fatalf("levels left: %d bids, %d asks", book.bids.len(), book.asks.len())
 	}
 }

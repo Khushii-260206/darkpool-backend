@@ -1,6 +1,6 @@
 # Matching Benchmarks
 
-Measured on 2026-12-26 at commit `ca314e9` plus the benchmark file, before any performance work.
+Measured on 2026-12-26 at commit `ca314e9` plus the benchmark file, before any performance work. Later results are in the [performance journal](perf-journal.md).
 
 ## Hardware and software
 

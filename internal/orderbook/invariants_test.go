@@ -25,10 +25,11 @@ func TestOrderBookCheckInvariantsDetectsCorruption(t *testing.T) {
 			addDepthOrder(t, book, domain.OrderSideSell, 99_000, 100)
 		}},
 		{"empty level", func(_ *testing.T, book *OrderBook, bid *domain.Order) {
-			book.bids[0].removeOrder(bid.ID())
+			book.bids.at(0).removeOrder(bid.ID())
 		}},
 		{"levels out of order", func(_ *testing.T, book *OrderBook, _ *domain.Order) {
-			book.bids[0], book.bids[1] = book.bids[1], book.bids[0]
+			nodes := book.bids.nodes()
+			nodes[0].level, nodes[1].level = nodes[1].level, nodes[0].level
 		}},
 		{"level missing from price map", func(_ *testing.T, book *OrderBook, _ *domain.Order) {
 			delete(book.bidLevels, 99_000)
@@ -52,12 +53,12 @@ func TestOrderBookCheckInvariantsDetectsCorruption(t *testing.T) {
 			}
 		}},
 		{"order on the wrong level", func(t *testing.T, book *OrderBook, bid *domain.Order) {
-			moved, _ := book.bids[0].removeOrder(bid.ID())
-			book.bids[1].orders.PushBack(moved)
+			moved, _ := book.bids.at(0).removeOrder(bid.ID())
+			book.bids.at(1).orders.PushBack(moved)
 			addDepthOrder(t, book, domain.OrderSideBuy, 99_000, 100)
 		}},
 		{"order listed twice", func(_ *testing.T, book *OrderBook, bid *domain.Order) {
-			book.bids[0].orders.PushBack(book.orders[bid.ID()])
+			book.bids.at(0).orders.PushBack(book.orders[bid.ID()])
 		}},
 	}
 

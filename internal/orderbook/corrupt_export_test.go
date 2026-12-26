@@ -1,6 +1,10 @@
 package orderbook
 
-import "gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
+import (
+	"math"
+
+	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
+)
 
 func (o *OrderBook) CorruptStatus(id domain.OrderID) {
 	_ = o.orders[id].Cancel()
@@ -20,14 +24,14 @@ func (o *OrderBook) CorruptElement(id domain.OrderID) {
 }
 
 func (o *OrderBook) CorruptNilLevel() {
-	o.asks = append(o.asks, nil)
+	o.asks.insert(math.MaxInt64, nil)
 }
 
 func (o *OrderBook) CorruptSide() {
-	level := o.asks[0]
+	level, _ := o.asks.first()
 	price := level.Price().Units()
-	o.asks = o.asks[1:]
+	o.asks.remove(price)
 	delete(o.askLevels, price)
-	o.bids = append(o.bids, level)
+	o.bids.insert(-price, level)
 	o.bidLevels[price] = level
 }

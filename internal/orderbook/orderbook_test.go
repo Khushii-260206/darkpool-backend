@@ -270,10 +270,10 @@ func TestNewOrderBook(t *testing.T) {
 	if book.symbol != symbol {
 		t.Error("order book has incorrect symbol")
 	}
-	if book.bids == nil || len(book.bids) != 0 {
+	if book.bids.len() != 0 {
 		t.Error("bids should be initialized and empty")
 	}
-	if book.asks == nil || len(book.asks) != 0 {
+	if book.asks.len() != 0 {
 		t.Error("asks should be initialized and empty")
 	}
 	if book.bidLevels == nil {
@@ -360,11 +360,11 @@ func TestOrderBookAddBuyOrder(t *testing.T) {
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	if len(book.bids) != 1 {
-		t.Fatalf("bid levels = %d, want 1", len(book.bids))
+	if book.bids.len() != 1 {
+		t.Fatalf("bid levels = %d, want 1", book.bids.len())
 	}
-	if len(book.asks) != 0 {
-		t.Errorf("ask levels = %d, want 0", len(book.asks))
+	if book.asks.len() != 0 {
+		t.Errorf("ask levels = %d, want 0", book.asks.len())
 	}
 	bestBid, ok := book.BestBid()
 	if !ok {
@@ -383,11 +383,11 @@ func TestOrderBookAddSellOrder(t *testing.T) {
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	if len(book.asks) != 1 {
-		t.Fatalf("ask levels = %d, want 1", len(book.asks))
+	if book.asks.len() != 1 {
+		t.Fatalf("ask levels = %d, want 1", book.asks.len())
 	}
-	if len(book.bids) != 0 {
-		t.Errorf("bid levels = %d, want 0", len(book.bids))
+	if book.bids.len() != 0 {
+		t.Errorf("bid levels = %d, want 0", book.bids.len())
 	}
 	bestAsk, ok := book.BestAsk()
 	if !ok {
@@ -418,10 +418,10 @@ func TestOrderBookMaintainsBidPricePriority(t *testing.T) {
 		59_900_000_000,
 		59_800_000_000,
 	}
-	if len(book.bids) != len(expected) {
-		t.Fatalf("bid levels = %d, want %d", len(book.bids), len(expected))
+	if book.bids.len() != len(expected) {
+		t.Fatalf("bid levels = %d, want %d", book.bids.len(), len(expected))
 	}
-	for i, level := range book.bids {
+	for i, level := range book.bids.all() {
 		if got := level.Price().Units(); got != expected[i] {
 			t.Errorf("bid level %d = %d, want %d", i, got, expected[i])
 		}
@@ -448,10 +448,10 @@ func TestOrderBookMaintainsAskPricePriority(t *testing.T) {
 		60_200_000_000,
 		60_300_000_000,
 	}
-	if len(book.asks) != len(expected) {
-		t.Fatalf("ask levels = %d, want %d", len(book.asks), len(expected))
+	if book.asks.len() != len(expected) {
+		t.Fatalf("ask levels = %d, want %d", book.asks.len(), len(expected))
 	}
-	for i, level := range book.asks {
+	for i, level := range book.asks.all() {
 		if got := level.Price().Units(); got != expected[i] {
 			t.Errorf("ask level %d = %d, want %d", i, got, expected[i])
 		}
@@ -469,8 +469,8 @@ func TestOrderBookReusesBidPriceLevel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(book.bids) != 1 {
-		t.Fatalf("bid levels = %d, want 1", len(book.bids))
+	if book.bids.len() != 1 {
+		t.Fatalf("bid levels = %d, want 1", book.bids.len())
 	}
 	level := book.bidLevels[60_000_000_000]
 	if level == nil {
@@ -496,8 +496,8 @@ func TestOrderBookReusesAskPriceLevel(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if len(book.asks) != 1 {
-		t.Fatalf("ask levels = %d, want 1", len(book.asks))
+	if book.asks.len() != 1 {
+		t.Fatalf("ask levels = %d, want 1", book.asks.len())
 	}
 	level := book.askLevels[60_100_000_000]
 	if level == nil {
@@ -630,8 +630,8 @@ func TestOrderBookRejectsDuplicateOrder(t *testing.T) {
 	if len(book.orders) != 1 {
 		t.Errorf("global order index size = %d, want 1", len(book.orders))
 	}
-	if book.bids[0].OrderCount() != 1 {
-		t.Errorf("bid order count = %d, want 1", book.bids[0].OrderCount())
+	if book.bids.at(0).OrderCount() != 1 {
+		t.Errorf("bid order count = %d, want 1", book.bids.at(0).OrderCount())
 	}
 }
 
@@ -772,8 +772,8 @@ func TestOrderBookRemoveBidLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	book.removeBidLevel(60_000_000_000)
-	if len(book.bids) != 0 {
-		t.Errorf("bid levels = %d, want 0", len(book.bids))
+	if book.bids.len() != 0 {
+		t.Errorf("bid levels = %d, want 0", book.bids.len())
 	}
 	if _, exists := book.bidLevels[60_000_000_000]; exists {
 		t.Error("bid level still exists in price map")
@@ -789,8 +789,8 @@ func TestOrderBookRemoveAskLevel(t *testing.T) {
 		t.Fatal(err)
 	}
 	book.removeAskLevel(60_000_000_000)
-	if len(book.asks) != 0 {
-		t.Errorf("ask levels = %d, want 0", len(book.asks))
+	if book.asks.len() != 0 {
+		t.Errorf("ask levels = %d, want 0", book.asks.len())
 	}
 	if _, exists := book.askLevels[60_000_000_000]; exists {
 		t.Error("ask level still exists in price map")
@@ -814,7 +814,7 @@ func TestOrderBookCancelBuyOrder(t *testing.T) {
 	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
 		t.Error("cancelled order remains in global index")
 	}
-	if len(book.bids) != 0 || len(book.bidLevels) != 0 {
+	if book.bids.len() != 0 || len(book.bidLevels) != 0 {
 		t.Error("empty bid level was not removed")
 	}
 }
@@ -836,7 +836,7 @@ func TestOrderBookCancelSellOrder(t *testing.T) {
 	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
 		t.Error("cancelled order remains in global index")
 	}
-	if len(book.asks) != 0 || len(book.askLevels) != 0 {
+	if book.asks.len() != 0 || len(book.askLevels) != 0 {
 		t.Error("empty ask level was not removed")
 	}
 }
@@ -883,13 +883,13 @@ func TestOrderBookCancelKeepsNonEmptyPriceLevel(t *testing.T) {
 	if err := book.CancelOrder(first.ID()); err != nil {
 		t.Fatal(err)
 	}
-	if len(book.bids) != 1 {
-		t.Fatalf("bid levels = %d, want 1", len(book.bids))
+	if book.bids.len() != 1 {
+		t.Fatalf("bid levels = %d, want 1", book.bids.len())
 	}
-	if book.bids[0].OrderCount() != 1 {
-		t.Errorf("remaining orders = %d, want 1", book.bids[0].OrderCount())
+	if book.bids.at(0).OrderCount() != 1 {
+		t.Errorf("remaining orders = %d, want 1", book.bids.at(0).OrderCount())
 	}
-	next, ok := book.bids[0].firstOrder()
+	next, ok := book.bids.at(0).firstOrder()
 	if !ok || next.ID() != second.ID() {
 		t.Error("second order should remain in price level")
 	}
@@ -1112,7 +1112,7 @@ func TestOrderBookRemoveFilledOrder(t *testing.T) {
 	if _, exists := book.GetOrderSnapshot(order.ID()); exists {
 		t.Error("filled order remains in global index")
 	}
-	if len(book.bids) != 0 || len(book.bidLevels) != 0 {
+	if book.bids.len() != 0 || len(book.bidLevels) != 0 {
 		t.Error("filled order price level was not removed")
 	}
 }

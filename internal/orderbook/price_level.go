@@ -24,6 +24,7 @@ var (
 type PriceLevel struct {
 	price  domain.Price
 	orders *list.List
+	index  map[domain.OrderID]*list.Element
 }
 
 func NewPriceLevel(price domain.Price) (*PriceLevel, error) {
@@ -37,6 +38,7 @@ func NewPriceLevel(price domain.Price) (*PriceLevel, error) {
 	return &PriceLevel{
 		price:  validPrice,
 		orders: list.New(),
+		index:  make(map[domain.OrderID]*list.Element),
 	}, nil
 }
 
@@ -89,16 +91,15 @@ func (p *PriceLevel) addOrder(order *domain.Order) error {
 	if order.RemainingQuantity() <= 0 {
 		return ErrInvalidRestingQty
 	}
-	for element := p.orders.Front(); element != nil; element = element.Next() {
-		existingOrder, ok := element.Value.(*domain.Order)
-		if !ok || existingOrder == nil {
+	if _, exists := p.index[order.ID()]; exists {
+		return ErrDuplicateOrder
+	}
+	if back := p.orders.Back(); back != nil {
+		if last, ok := back.Value.(*domain.Order); !ok || last == nil {
 			return ErrCorruptPriceLevelOrder
 		}
-		if existingOrder.ID() == order.ID() {
-			return ErrDuplicateOrder
-		}
 	}
-	p.orders.PushBack(order)
+	p.index[order.ID()] = p.orders.PushBack(order)
 	return nil
 }
 
@@ -118,30 +119,20 @@ func (p *PriceLevel) firstOrder() (*domain.Order, bool) {
 }
 
 func (p *PriceLevel) contains(order *domain.Order) bool {
-	if p == nil || p.orders == nil {
+	if p == nil || p.orders == nil || order == nil {
 		return false
 	}
-	for element := p.orders.Front(); element != nil; element = element.Next() {
-		if element.Value == order {
-			return true
-		}
-	}
-	return false
+	element, exists := p.index[order.ID()]
+	return exists && element.Value == order
 }
 
 func (p *PriceLevel) removeFirstOrder() (*domain.Order, bool) {
-	if p == nil || p.orders == nil {
+	order, ok := p.firstOrder()
+	if !ok {
 		return nil, false
 	}
-	element := p.orders.Front()
-	if element == nil {
-		return nil, false
-	}
-	order, ok := element.Value.(*domain.Order)
-	if !ok || order == nil {
-		return nil, false
-	}
-	p.orders.Remove(element)
+	p.orders.Remove(p.orders.Front())
+	delete(p.index, order.ID())
 	return order, true
 }
 
@@ -149,15 +140,15 @@ func (p *PriceLevel) removeOrder(id domain.OrderID) (*domain.Order, bool) {
 	if p == nil || p.orders == nil || !id.IsValid() {
 		return nil, false
 	}
-	for element := p.orders.Front(); element != nil; element = element.Next() {
-		order, ok := element.Value.(*domain.Order)
-		if !ok || order == nil {
-			continue
-		}
-		if order.ID() == id {
-			p.orders.Remove(element)
-			return order, true
-		}
+	element, exists := p.index[id]
+	if !exists {
+		return nil, false
 	}
-	return nil, false
+	order, ok := element.Value.(*domain.Order)
+	if !ok || order == nil {
+		return nil, false
+	}
+	p.orders.Remove(element)
+	delete(p.index, id)
+	return order, true
 }
