@@ -187,6 +187,9 @@ func TestEveryRejectCode(t *testing.T) {
 		{RejectQuantityNotOnLot, edited(fixture, func(s *orderSpec) { s.quantity = 250 })},
 		{RejectQuantityBelowMinimum, edited(fixture, func(s *orderSpec) { s.quantity = 100 })},
 		{RejectQuantityAboveMaximum, edited(fixture, func(s *orderSpec) { s.quantity = 10_100 })},
+		{RejectInsufficientFunds, func(_ *testing.T, _ orderSpec) error {
+			return fmt.Errorf("reserve funds: %w", domain.ErrInsufficientAvailable)
+		}},
 		{RejectInsufficientLiquidity, edited(fixture, func(s *orderSpec) {
 			s.tif, s.quantity = domain.TimeInForceFOK, 2000
 		})},
