@@ -135,16 +135,21 @@ func (e *Engine) Process(
 			return nil, ErrInsufficientLiquidity
 		}
 	}
-	plan, err := e.prepareMatchingPlan(incoming, execution)
+	taker := *incoming
+	if err := taker.Open(); err != nil {
+		return nil, fmt.Errorf("simulate incoming order opening: %w", err)
+	}
+	plan, err := e.prepareMatchingPlan(taker, execution)
 	if err != nil {
 		return nil, err
 	}
-	return e.apply(incoming, plan)
+	return e.apply(incoming, plan, 0)
 }
 
 func (e *Engine) apply(
 	incoming *domain.Order,
 	plan matchingPlan,
+	replaces domain.OrderID,
 ) ([]domain.Trade, error) {
 	result := plan.Incoming
 	var resting *domain.Order
@@ -169,6 +174,7 @@ func (e *Engine) apply(
 		Cancels:    plan.Cancels,
 		Decrements: plan.Decrements,
 		Resting:    resting,
+		Replaces:   replaces,
 	}); err != nil {
 		return nil, fmt.Errorf("apply match: %w", err)
 	}
@@ -177,20 +183,17 @@ func (e *Engine) apply(
 }
 
 func (e *Engine) prepareMatchingPlan(
-	incoming *domain.Order,
+	incoming domain.Order,
 	execution ExecutionMetadata,
 ) (matchingPlan, error) {
 	plan := matchingPlan{
 		Fills:    make([]orderbook.Fill, 0),
 		Trades:   make([]domain.Trade, 0),
-		Incoming: *incoming,
+		Incoming: incoming,
 	}
 	taker := &plan.Incoming
-	if err := taker.Open(); err != nil {
-		return plan, fmt.Errorf("simulate incoming order opening: %w", err)
-	}
 	var tradeIndex int64
-	err := e.book.WalkOpposingOrders(incoming.Side(), func(maker orderbook.OrderSnapshot) (bool, error) {
+	err := e.book.WalkOpposingOrders(taker.Side(), func(maker orderbook.OrderSnapshot) (bool, error) {
 		if taker.Status().IsTerminal() || taker.RemainingQuantity() <= 0 {
 			return false, nil
 		}

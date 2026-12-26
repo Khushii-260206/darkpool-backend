@@ -45,6 +45,7 @@ const (
 	RejectRequestCanceled           RejectCode = "REQUEST_CANCELED"
 	RejectOrderNotFound             RejectCode = "ORDER_NOT_FOUND"
 	RejectNotionalTooLarge          RejectCode = "NOTIONAL_TOO_LARGE"
+	RejectInvalidAmend              RejectCode = "INVALID_AMEND"
 )
 
 var rejectRules = []struct {
@@ -94,6 +95,8 @@ var rejectRules = []struct {
 	{ErrInsufficientLiquidity, RejectInsufficientLiquidity},
 	{ErrSelfTrade, RejectSelfTrade},
 	{ErrOrderNotOpen, RejectOrderNotFound},
+	{domain.ErrOrderNotAmendable, RejectInvalidAmend},
+	{domain.ErrAmendQuantityNotAboveFilled, RejectInvalidAmend},
 	{domain.ErrNotionalOverflow, RejectNotionalTooLarge},
 	{domain.ErrInvalidSymbolStatus, RejectInvalidSymbol},
 	{ErrEngineUnavailable, RejectEngineUnavailable},

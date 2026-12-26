@@ -1,6 +1,7 @@
 package orderbook
 
 import (
+	"container/list"
 	"errors"
 	"fmt"
 	"time"
@@ -66,6 +67,10 @@ func (o *OrderBook) GetOrderSnapshot(id domain.OrderID) (OrderSnapshot, bool) {
 		return OrderSnapshot{}, false
 	}
 	return snapshotOf(order), true
+}
+
+func SnapshotOf(order domain.Order) OrderSnapshot {
+	return snapshotOf(&order)
 }
 
 func snapshotOf(order *domain.Order) OrderSnapshot {
@@ -230,6 +235,7 @@ type MatchChanges struct {
 	Cancels    []domain.OrderID
 	Decrements []Fill
 	Resting    *domain.Order
+	Replaces   domain.OrderID
 }
 
 func (o *OrderBook) ApplyMatch(fills []Fill, resting *domain.Order) error {
@@ -256,16 +262,90 @@ func (o *OrderBook) ApplyChanges(changes MatchChanges) error {
 	if err != nil {
 		return err
 	}
-	if changes.Resting != nil {
-		if err := o.AddOrder(changes.Resting); err != nil {
-			return fmt.Errorf("add resting order: %w", err)
-		}
+	if err := o.placeResting(changes, seen); err != nil {
+		return err
 	}
 	staged = append(staged, cancelled...)
 	for _, next := range append(staged, decremented...) {
 		o.commitOrder(next)
 	}
 	return nil
+}
+
+func (o *OrderBook) placeResting(
+	changes MatchChanges,
+	seen map[domain.OrderID]struct{},
+) error {
+	var detached *detachedOrder
+	if changes.Replaces != 0 {
+		if _, changed := seen[changes.Replaces]; changed {
+			return ErrDuplicateCancel
+		}
+		var err error
+		detached, err = o.detach(changes.Replaces)
+		if err != nil {
+			return err
+		}
+	}
+	if changes.Resting != nil {
+		if err := o.AddOrder(changes.Resting); err != nil {
+			if detached != nil {
+				o.reattach(detached)
+			}
+			return fmt.Errorf("add resting order: %w", err)
+		}
+	}
+	if detached != nil && detached.level.IsEmpty() {
+		if detached.order.Side() == domain.OrderSideBuy {
+			o.removeBidLevel(detached.level.Price().Units())
+		} else {
+			o.removeAskLevel(detached.level.Price().Units())
+		}
+	}
+	return nil
+}
+
+type detachedOrder struct {
+	order *domain.Order
+	level *PriceLevel
+	next  *list.Element
+}
+
+func (o *OrderBook) detach(id domain.OrderID) (*detachedOrder, error) {
+	order, exists := o.orders[id]
+	if !exists {
+		return nil, ErrOrderNotFound
+	}
+	level := o.levelOf(order)
+	if level == nil {
+		return nil, ErrOrderNotFound
+	}
+	for element := level.orders.Front(); element != nil; element = element.Next() {
+		if element.Value == order {
+			detached := &detachedOrder{order: order, level: level, next: element.Next()}
+			level.orders.Remove(element)
+			delete(o.orders, id)
+			return detached, nil
+		}
+	}
+	return nil, ErrOrderNotFound
+}
+
+func (o *OrderBook) reattach(detached *detachedOrder) {
+	if detached.next == nil {
+		detached.level.orders.PushBack(detached.order)
+	} else {
+		detached.level.orders.InsertBefore(detached.order, detached.next)
+	}
+	o.orders[detached.order.ID()] = detached.order
+}
+
+func (o *OrderBook) Order(id domain.OrderID) (domain.Order, bool) {
+	order, exists := o.orders[id]
+	if !exists {
+		return domain.Order{}, false
+	}
+	return *order, true
 }
 
 func (o *OrderBook) stageFills(fills []Fill) ([]domain.Order, error) {

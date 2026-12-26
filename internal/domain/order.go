@@ -323,6 +323,8 @@ var (
 	ErrInvalidOrderDecrement       = errors.New("order decrement must be a valid quantity smaller than the remainder")
 	ErrInvalidOrderTransition      = errors.New("invalid order status transition")
 	ErrPostOnlyRequiresGTC         = errors.New("post-only orders must use GTC")
+	ErrOrderNotAmendable           = errors.New("order is not in an amendable state")
+	ErrAmendQuantityNotAboveFilled = errors.New("amended quantity must be greater than the filled quantity")
 )
 
 func NewOrder(

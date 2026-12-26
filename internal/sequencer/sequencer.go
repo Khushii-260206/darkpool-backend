@@ -98,24 +98,38 @@ func (s *Sequencer) ExecuteWithReferencePrice(
 		return nil, ErrInvalidExecutedAt
 	}
 
+	_, trades, err := s.execute(executedAt, takerFee, makerFee, referencePrice,
+		func(execution matching.ExecutionMetadata) ([]domain.Trade, error) {
+			return exec.Submit(ctx, incoming, execution)
+		})
+	return trades, err
+}
+
+func (s *Sequencer) execute(
+	executedAt time.Time,
+	takerFee int64,
+	makerFee int64,
+	referencePrice *domain.Price,
+	run func(matching.ExecutionMetadata) ([]domain.Trade, error),
+) (int64, []domain.Trade, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if s.halted {
-		return nil, ErrHalted
+		return 0, nil, ErrHalted
 	}
 	if s.lastSeq == math.MaxInt64 {
-		return nil, ErrSequenceOverflow
+		return 0, nil, ErrSequenceOverflow
 	}
 	if s.lastTradeID == math.MaxInt64 {
-		return nil, ErrTradeIDOverflow
+		return 0, nil, ErrTradeIDOverflow
 	}
 
 	seq := s.lastSeq + 1
 	firstTradeID := s.lastTradeID + 1
 	s.lastSeq = seq
 
-	trades, err := exec.Submit(ctx, incoming, matching.ExecutionMetadata{
+	trades, err := run(matching.ExecutionMetadata{
 		FirstTradeID:   domain.TradeID(firstTradeID),
 		Sequence:       seq,
 		ExecutedAt:     executedAt,
@@ -126,18 +140,18 @@ func (s *Sequencer) ExecuteWithReferencePrice(
 
 	if len(trades) == 0 && neverReachedEngine(err) {
 		s.lastSeq = seq - 1
-		return nil, err
+		return 0, nil, err
 	}
 
 	if len(trades) == 0 && errors.Is(err, matching.ErrWorkerPanic) {
 		s.halted = true
-		return nil, fmt.Errorf("%w: %w", ErrHalted, err)
+		return seq, nil, fmt.Errorf("%w: %w", ErrHalted, err)
 	}
 
 	count := int64(len(trades))
 	if count > math.MaxInt64-s.lastTradeID {
 		s.halted = true
-		return trades, ErrTradeIDOverflow
+		return seq, trades, ErrTradeIDOverflow
 	}
 
 	s.lastTradeID += count
@@ -145,12 +159,12 @@ func (s *Sequencer) ExecuteWithReferencePrice(
 	for i, trade := range trades {
 		if int64(trade.ID()) != firstTradeID+int64(i) {
 			s.halted = true
-			return trades, fmt.Errorf("%w: trade %d has ID %d, want %d",
+			return seq, trades, fmt.Errorf("%w: trade %d has ID %d, want %d",
 				ErrTradeIDMismatch, i, trade.ID(), firstTradeID+int64(i))
 		}
 	}
 
-	return trades, err
+	return seq, trades, err
 }
 
 func neverReachedEngine(err error) bool {

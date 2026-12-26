@@ -202,6 +202,20 @@ func TestEveryRejectCode(t *testing.T) {
 			_, book, _, _ := newMatchingTestSetup(t)
 			return newMatchingTestEngine(t, book).SetStatus(0)
 		}},
+		{RejectInvalidAmend, func(t *testing.T, _ orderSpec) error {
+			symbol, book, account, _ := newMatchingTestSetup(t)
+			maker := newMatchingTestOrder(t, symbol, account, domain.OrderSideSell, domain.OrderTypeLimit, 100_000, 500)
+			addRestingOrder(t, book, maker)
+			engine := newMatchingTestEngine(t, book)
+			processMatchingOrder(t, engine, newMatchingTestOrder(t, symbol, account+1, domain.OrderSideBuy, domain.OrderTypeLimit, 100_000, 300))
+			price, _ := maker.Price()
+			quantity, err := domain.NewQuantity(symbol, 300)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = engine.Amend(Amendment{OrderID: maker.ID(), AccountID: account, Price: price, Quantity: quantity}, newMatchingTestExecution())
+			return err
+		}},
 		{RejectNotionalTooLarge, func(_ *testing.T, _ orderSpec) error { return domain.ErrNotionalOverflow }},
 		{RejectInternalError, func(_ *testing.T, _ orderSpec) error { return ErrTradeIDOverflow }},
 	}

@@ -152,6 +152,7 @@ Architecture decisions are documented separately to preserve their context, rati
 | [ADR-0002: Units and Financial Representation](docs/decisions/ADR-0002-units-and-financial-representation.md) | Defines integer units, price bands, enum storage and trade ID ownership |
 | [ADR-0003: Self-Trade Prevention](docs/decisions/ADR-0003-self-trade-prevention.md) | Defines the self-trade prevention modes, the default and how earlier fills are reported |
 | [ADR-0004: Cancel and Symbol Status](docs/decisions/ADR-0004-cancel-and-symbol-status.md) | Defines sequenced cancel, halt and resume |
+| [ADR-0005: Amend](docs/decisions/ADR-0005-amend.md) | Defines when an amended order keeps its queue priority |
 
 The [ADR template](docs/decisions/ADR_TEMPLATE.md) is used for future decisions.
 

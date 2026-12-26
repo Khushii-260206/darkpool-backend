@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/matching"
@@ -58,6 +59,43 @@ func (s *Sequencer) SetSymbolStatus(
 	return s.sequence(func() error {
 		return target.SetStatus(ctx, status)
 	})
+}
+
+type Amender interface {
+	Amend(
+		ctx context.Context,
+		amendment matching.Amendment,
+		execution matching.ExecutionMetadata,
+	) (matching.AmendResult, error)
+}
+
+func (s *Sequencer) Amend(
+	ctx context.Context,
+	target Amender,
+	amendment matching.Amendment,
+	executedAt time.Time,
+	takerFee int64,
+	makerFee int64,
+	referencePrice *domain.Price,
+) (matching.AmendResult, int64, error) {
+	if s == nil {
+		return matching.AmendResult{}, 0, ErrNilSequencer
+	}
+	if target == nil {
+		return matching.AmendResult{}, 0, ErrNilExecutor
+	}
+	if executedAt.IsZero() {
+		return matching.AmendResult{}, 0, ErrInvalidExecutedAt
+	}
+	var result matching.AmendResult
+	sequence, trades, err := s.execute(executedAt, takerFee, makerFee, referencePrice,
+		func(execution matching.ExecutionMetadata) ([]domain.Trade, error) {
+			var err error
+			result, err = target.Amend(ctx, amendment, execution)
+			return result.Trades, err
+		})
+	result.Trades = trades
+	return result, sequence, err
 }
 
 func (s *Sequencer) sequence(run func() error) (int64, error) {
