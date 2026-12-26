@@ -30,7 +30,7 @@ cover:
 	$(GO) tool cover -func=coverage.out
 
 bench:
-	$(GO) test -bench=. -benchmem ./...
+	$(GO) test -run='^$$' -bench=. -benchmem ./...
 
 up:
 	$(DOCKER_COMPOSE) -f $(COMPOSE_FILE) up -d
