@@ -19,6 +19,34 @@ A market order has no price, so the "does not cross" column trades for it, at th
 
 A rejected FOK order returns `INSUFFICIENT_LIQUIDITY` and a rejected post-only order returns `POST_ONLY_WOULD_TRADE`. Neither changes the book.
 
+## Market, IOC and FOK behaviour
+
+None of these orders ever rests on the book.
+
+| Situation | Market IOC | Limit IOC | FOK |
+|---|---|---|---|
+| Empty book | cancelled, no error | cancelled, no error | rejected |
+| Not enough quantity | fills what there is, rest cancelled | fills what there is, rest cancelled | rejected |
+| Several price levels | takes them best price first | stops at its limit price | fills only if the whole quantity is within reach |
+
+- A market order has no price limit and is not checked against the price band, so on a thin book it can trade far from the reference price.
+- A market or IOC order that finds no liquidity is cancelled without an error or reject code.
+- A rejected FOK order keeps the status `NEW` and changes nothing.
+
+Tests: `TestImmediateOrdersSweepLevels` and `TestRandomImmediateOrdersMatchModel`, which compares 6 000 random books with a separate simple model.
+
+### Own resting orders
+
+The book holds 200 from another account, then 300 of the account's own, then 200 from another account. The incoming market order is for 600.
+
+| Self-trade mode | IOC | FOK |
+|---|---|---|
+| Cancel newest | fills 200, returns `SELF_TRADE` | rejected |
+| Cancel oldest | fills 400, own order cancelled | rejected |
+| Decrement both | fills 300, own order used up | rejected |
+
+Test: `TestImmediateOrdersAgainstOwnLiquidity`.
+
 ## Combinations that cannot be created
 
 Test: `TestScenarioInvalidCombinations`.
