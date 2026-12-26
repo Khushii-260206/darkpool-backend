@@ -71,3 +71,25 @@ SELECT pg_temp.expect_error('UPDATE orders SET side = ''sell'' WHERE id = 1', '2
 SELECT pg_temp.expect_error('UPDATE orders SET symbol_id = 2 WHERE id = 2', '23503');
 
 ROLLBACK;
+
+INSERT INTO assets (id, code, name, decimals) VALUES (1, 'USD', 'US Dollar', 2);
+INSERT INTO accounts (id, account_type) VALUES (1, 'user'), (2, 'world');
+
+BEGIN;
+INSERT INTO ledger_transactions (id, kind, external_ref, seq, ts)
+    VALUES (1, 'deposit', 'sealed-1', 1, NOW());
+SAVEPOINT entries;
+INSERT INTO ledger_entries (tx_id, account_id, asset_id, delta)
+    VALUES (1, 1, 1, 100), (1, 2, 1, -100);
+RELEASE SAVEPOINT entries;
+COMMIT;
+
+DO $$
+BEGIN
+    INSERT INTO ledger_entries (tx_id, account_id, asset_id, delta)
+        VALUES (1, 1, 1, 500), (1, 2, 1, -500);
+    RAISE EXCEPTION 'a committed ledger transaction accepted new entries';
+EXCEPTION WHEN restrict_violation THEN
+    NULL;
+END;
+$$;

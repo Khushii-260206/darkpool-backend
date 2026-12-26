@@ -13,6 +13,7 @@ The project is under active development. Not every planned capability is impleme
 ### Implemented
 
 - Core financial domain types and their unit tests.
+- Available and held balance operations for user accounts.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
