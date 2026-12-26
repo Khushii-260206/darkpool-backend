@@ -14,6 +14,7 @@ The project is under active development. Not every planned capability is impleme
 
 - Core financial domain types and their unit tests.
 - Available and held balance operations for user accounts.
+- In-memory deposits and withdrawals, idempotent by external reference.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
@@ -55,6 +56,7 @@ The project is under active development. Not every planned capability is impleme
 │   └── decisions/      # Architecture Decision Records
 ├── scripts/            # Migration checks
 ├── internal/
+│   ├── account/        # Balances, deposits and withdrawals
 │   ├── domain/         # Core financial domain types
 │   ├── matching/       # Matching engine and worker
 │   ├── orderbook/      # Order book and price levels
