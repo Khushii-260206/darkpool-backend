@@ -188,7 +188,7 @@ func TestReserveBuyRejections(t *testing.T) {
 		{"not new", f.owner, opened, ErrNotNewOrder},
 		{"reserved twice", f.owner, f.order(t, 1, domain.OrderSideBuy, 1, 1), ErrAlreadyReserved},
 		{"sell", f.owner, f.order(t, 2, domain.OrderSideSell, 1, 1), ErrNotBuyOrder},
-		{"market buy", f.owner, f.order(t, 2, domain.OrderSideBuy, 0, 1), ErrMarketBuyNoPrice},
+		{"market buy", f.owner, f.order(t, 2, domain.OrderSideBuy, 0, 1), domain.ErrMaxPriceRequired},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

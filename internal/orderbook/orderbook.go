@@ -739,6 +739,9 @@ func (o *OrderBook) canFullyFill(incoming *domain.Order, skipOwn bool) (bool, er
 			return stop(false, errors.New("nil price level in order book"))
 		}
 		levelPrice := level.Price()
+		if maxPrice, capped := incoming.MaxPrice(); capped && levelPrice.Units() > maxPrice.Units() {
+			return stop(false, nil)
+		}
 		if incoming.Type() == domain.OrderTypeLimit {
 			limitPrice, exists := incoming.Price()
 			if !exists {

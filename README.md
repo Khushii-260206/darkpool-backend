@@ -15,7 +15,7 @@ The project is under active development. Not every planned capability is impleme
 - Core financial domain types and their unit tests.
 - Available and held balance operations for user accounts.
 - In-memory deposits and withdrawals, idempotent by external reference.
-- Fund reservation for limit buy orders, including the maximum fee, and for sell orders.
+- Fund reservation for limit buy orders, including the maximum fee, and for sell orders. Market buys need a max price.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
@@ -165,6 +165,7 @@ Architecture decisions are documented separately to preserve their context, rati
 | [ADR-0003: Self-Trade Prevention](docs/decisions/ADR-0003-self-trade-prevention.md) | Defines the self-trade prevention modes, the default and how earlier fills are reported |
 | [ADR-0004: Cancel and Symbol Status](docs/decisions/ADR-0004-cancel-and-symbol-status.md) | Defines sequenced cancel, halt and resume |
 | [ADR-0005: Amend](docs/decisions/ADR-0005-amend.md) | Defines when an amended order keeps its queue priority |
+| [ADR-0006: Market Buy Reservation](docs/decisions/ADR-0006-market-buy-reservation.md) | Defines the max price a market buy reserves against |
 
 The [ADR template](docs/decisions/ADR_TEMPLATE.md) is used for future decisions.
 

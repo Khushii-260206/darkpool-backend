@@ -81,6 +81,8 @@ var rejectRules = []struct {
 	{domain.ErrPostOnlyRequiresGTC, RejectPostOnlyRequiresGTC},
 	{ErrPostOnlyWouldTrade, RejectPostOnlyWouldTrade},
 	{domain.ErrLimitOrderPriceRequired, RejectPriceRequired},
+	{domain.ErrMaxPriceRequired, RejectPriceRequired},
+	{domain.ErrMaxPriceNotAllowed, RejectPriceNotAllowed},
 	{domain.ErrMarketOrderPriceNotAllowed, RejectPriceNotAllowed},
 	{domain.ErrPriceNotOnTick, RejectPriceNotOnTick},
 	{domain.ErrInvalidPrice, RejectInvalidPrice},

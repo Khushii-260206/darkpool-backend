@@ -23,7 +23,6 @@ var (
 	ErrNotNewOrder         = errors.New("only a new order can be reserved")
 	ErrNotBuyOrder         = errors.New("order is not a buy")
 	ErrNotSellOrder        = errors.New("order is not a sell")
-	ErrMarketBuyNoPrice    = errors.New("market buy has no price to reserve against")
 	ErrAlreadyReserved     = errors.New("order already has a reservation")
 	ErrReservationOverflow = errors.New("reservation exceeds the supported integer range")
 )
@@ -73,8 +72,11 @@ func (r *Reserver) ReserveBuy(owner domain.Account, order *domain.Order) (Reserv
 		return Reservation{}, ErrNotBuyOrder
 	}
 	price, hasPrice := order.Price()
+	if order.Type() == domain.OrderTypeMarket {
+		price, hasPrice = order.MaxPrice()
+	}
 	if !hasPrice {
-		return Reservation{}, ErrMarketBuyNoPrice
+		return Reservation{}, domain.ErrMaxPriceRequired
 	}
 	notional, err := domain.QuoteNotional(price, order.Quantity())
 	if err != nil {

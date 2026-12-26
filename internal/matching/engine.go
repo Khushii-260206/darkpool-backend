@@ -352,7 +352,8 @@ func (e *Engine) crosses(
 		return false
 	}
 	if incoming.Type() == domain.OrderTypeMarket {
-		return true
+		maxPrice, capped := incoming.MaxPrice()
+		return !capped || bestOpposingPrice.Units() <= maxPrice.Units()
 	}
 	limitPrice, exists := incoming.Price()
 	if !exists || !limitPrice.IsValid() {

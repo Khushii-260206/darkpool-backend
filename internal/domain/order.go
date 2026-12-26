@@ -121,6 +121,7 @@ type Order struct {
 	orderType     OrderType
 	timeInForce   TimeInForce
 	price         *Price
+	maxPrice      *Price
 	quantity      Quantity
 	filledUnits   int64
 	status        OrderStatus
