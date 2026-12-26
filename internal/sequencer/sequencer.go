@@ -105,6 +105,44 @@ func (s *Sequencer) ExecuteWithReferencePrice(
 	return trades, err
 }
 
+type DetailedExecutor interface {
+	SubmitDetailed(
+		ctx context.Context,
+		incoming *domain.Order,
+		execution matching.ExecutionMetadata,
+	) (matching.ProcessResult, error)
+}
+
+func (s *Sequencer) ExecuteDetailed(
+	ctx context.Context,
+	exec DetailedExecutor,
+	incoming *domain.Order,
+	executedAt time.Time,
+	takerFee int64,
+	makerFee int64,
+	referencePrice *domain.Price,
+) (matching.ProcessResult, int64, error) {
+	if s == nil {
+		return matching.ProcessResult{}, 0, ErrNilSequencer
+	}
+	if exec == nil {
+		return matching.ProcessResult{}, 0, ErrNilExecutor
+	}
+	if executedAt.IsZero() {
+		return matching.ProcessResult{}, 0, ErrInvalidExecutedAt
+	}
+
+	var result matching.ProcessResult
+	sequence, trades, err := s.execute(executedAt, takerFee, makerFee, referencePrice,
+		func(execution matching.ExecutionMetadata) ([]domain.Trade, error) {
+			var err error
+			result, err = exec.SubmitDetailed(ctx, incoming, execution)
+			return result.Trades, err
+		})
+	result.Trades = trades
+	return result, sequence, err
+}
+
 func (s *Sequencer) execute(
 	executedAt time.Time,
 	takerFee int64,

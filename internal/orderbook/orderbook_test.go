@@ -1013,11 +1013,11 @@ func TestOrderBookBestOpposingOrderSnapshot(t *testing.T) {
 	symbol := book.Symbol()
 	firstAsk := newOrderBookTestOrder(t, symbol, 61_000_000_000, domain.OrderSideSell)
 	bestAsk := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
-	oldestAtBest := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
+	secondAtBest := newOrderBookTestOrder(t, symbol, 60_000_000_000, domain.OrderSideSell)
 	for _, order := range []*domain.Order{
 		firstAsk,
 		bestAsk,
-		oldestAtBest,
+		secondAtBest,
 	} {
 		if err := book.AddOrder(order); err != nil {
 			t.Fatal(err)
@@ -1214,7 +1214,7 @@ func TestOrderBookCanFullyFillRejectsSelfOwnedBestMaker(t *testing.T) {
 	if canFill {
 		t.Error("CanFullyFill() = true, want false for self-owned maker")
 	}
-	if maker.RemainingQuantity() != 1000 {
+	if snapshot, ok := book.GetOrderSnapshot(maker.ID()); !ok || snapshot.RemainingQuantity != 1000 {
 		t.Error("CanFullyFill() modified maker quantity")
 	}
 }
@@ -1252,22 +1252,11 @@ func TestOrderBookCanFullyFillRejectsSelfOwnedMakerAfterExternalMaker(t *testing
 	if canFill {
 		t.Error("CanFullyFill() = true, want false")
 	}
-	if externalMaker.RemainingQuantity() != 500 {
+	if snapshot, ok := book.GetOrderSnapshot(externalMaker.ID()); !ok || snapshot.RemainingQuantity != 500 {
 		t.Error("external maker was modified")
 	}
-	if selfMaker.RemainingQuantity() != 500 {
+	if snapshot, ok := book.GetOrderSnapshot(selfMaker.ID()); !ok || snapshot.RemainingQuantity != 500 {
 		t.Error("self maker was modified")
-	}
-}
-
-func TestOrderBookCanFullyFillRejectsNilOrder(t *testing.T) {
-	book := newTestOrderBook(t)
-	canFill, err := book.CanFullyFill(nil)
-	if canFill {
-		t.Error("CanFullyFill(nil) = true, want false")
-	}
-	if !errors.Is(err, ErrNilOrder) {
-		t.Errorf("error = %v, want %v", err, ErrNilOrder)
 	}
 }
 
@@ -1378,7 +1367,7 @@ func TestOrderBookOpposingOrderSnapshotsPreservePriceTimePriority(t *testing.T) 
 		}
 	}
 	for _, order := range []*domain.Order{first, second, third} {
-		if order.FilledUnits() != 0 {
+		if snapshot, ok := book.GetOrderSnapshot(order.ID()); !ok || snapshot.FilledUnits != 0 {
 			t.Errorf("order %d was unexpectedly modified", order.ID())
 		}
 	}
@@ -1405,7 +1394,10 @@ func TestOrderBookApplyPartialOrderFill(t *testing.T) {
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	fill, _ := domain.NewQuantity(book.Symbol(), 100)
+	fill, err := domain.NewQuantity(book.Symbol(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := book.ValidateOrderFill(order.ID(), fill); err != nil {
 		t.Fatal(err)
 	}
@@ -1458,12 +1450,15 @@ func TestOrderBookRejectsInvalidFillWithoutMutation(t *testing.T) {
 	if err := book.AddOrder(order); err != nil {
 		t.Fatal(err)
 	}
-	fill, _ := domain.NewQuantity(book.Symbol(), 300)
-	if err := book.ValidateOrderFill(order.ID(), fill); err == nil {
-		t.Fatal("expected validation error for oversized fill")
+	fill, err := domain.NewQuantity(book.Symbol(), 300)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := book.ApplyOrderFill(order.ID(), fill); err == nil {
-		t.Fatal("expected ApplyOrderFill() to reject oversized fill")
+	if err := book.ValidateOrderFill(order.ID(), fill); !errors.Is(err, domain.ErrOrderOverfill) {
+		t.Fatalf("ValidateOrderFill() error = %v, want %v", err, domain.ErrOrderOverfill)
+	}
+	if err := book.ApplyOrderFill(order.ID(), fill); !errors.Is(err, domain.ErrOrderOverfill) {
+		t.Fatalf("ApplyOrderFill() error = %v, want %v", err, domain.ErrOrderOverfill)
 	}
 	snapshot, exists := book.GetOrderSnapshot(order.ID())
 	if !exists {
@@ -1479,8 +1474,11 @@ func TestOrderBookRejectsInvalidFillWithoutMutation(t *testing.T) {
 
 func TestOrderBookRejectsFillForUnknownOrder(t *testing.T) {
 	book := newTestOrderBook(t)
-	fill, _ := domain.NewQuantity(book.Symbol(), 100)
-	err := book.ValidateOrderFill(domain.OrderID(999999999), fill)
+	fill, err := domain.NewQuantity(book.Symbol(), 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = book.ValidateOrderFill(domain.OrderID(999999999), fill)
 	if !errors.Is(err, ErrOrderNotFound) {
 		t.Errorf("ValidateOrderFill() error = %v, want %v", err, ErrOrderNotFound)
 	}

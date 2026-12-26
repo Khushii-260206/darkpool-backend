@@ -120,7 +120,7 @@ func FuzzQuantityBounds(f *testing.F) {
 	f.Add(int64(1))
 	f.Add(int64(lotSize))
 	f.Add(int64(maxQuantity))
-	f.Add(int64(maxQuantity - maxQuantity%lotSize))
+	f.Add(int64(maxQuantity - lotSize))
 	f.Add(int64(math.MaxInt64))
 	f.Add(int64(math.MinInt64))
 	f.Fuzz(func(t *testing.T, units int64) {

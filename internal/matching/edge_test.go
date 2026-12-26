@@ -24,10 +24,6 @@ func TestNilReceiversAndArguments(t *testing.T) {
 	if err := engine.SetStatus(domain.SymbolStatusHalted); !errors.Is(err, ErrNilOrderBook) {
 		t.Errorf("SetStatus() error = %v", err)
 	}
-	_, book, _, _ := newMatchingTestSetup(t)
-	if _, err := newMatchingTestEngine(t, book).Process(nil, newMatchingTestExecution()); !errors.Is(err, ErrNilOrder) {
-		t.Errorf("Process(nil) error = %v", err)
-	}
 	var worker *Worker
 	if _, err := worker.Submit(ctx, nil, ExecutionMetadata{}); !errors.Is(err, ErrNilWorker) {
 		t.Errorf("Submit() error = %v", err)

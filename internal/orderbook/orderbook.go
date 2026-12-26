@@ -513,10 +513,10 @@ func (o *OrderBook) CancelOrder(id domain.OrderID) error {
 	if level == nil {
 		return ErrOrderNotFound
 	}
-	removed, found := level.removeOrder(id)
-	if !found || removed != order {
+	if !level.contains(order) {
 		return ErrOrderNotFound
 	}
+	level.removeOrder(id)
 	cancelErr := order.Cancel()
 	delete(o.orders, id)
 	if level.IsEmpty() {
@@ -550,10 +550,10 @@ func (o *OrderBook) RemoveFilledOrder(id domain.OrderID) error {
 	if level == nil {
 		return ErrOrderNotFound
 	}
-	removed, found := level.removeOrder(id)
-	if !found || removed != order {
+	if !level.contains(order) {
 		return ErrOrderNotFound
 	}
+	level.removeOrder(id)
 	delete(o.orders, id)
 	if level.IsEmpty() {
 		o.removeLevel(order.Side(), level)

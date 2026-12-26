@@ -336,7 +336,7 @@ func TestSymbolValidateQuantity(t *testing.T) {
 		10_000,
 		100,
 		SymbolConfig{
-			MinQuantity: 100,
+			MinQuantity: 300,
 			MaxQuantity: 1_000,
 			Status:      SymbolStatusTrading,
 		},
@@ -349,10 +349,11 @@ func TestSymbolValidateQuantity(t *testing.T) {
 		quantity  uint64
 		wantError error
 	}{
-		{"minimum quantity", 100, nil},
+		{"minimum quantity", 300, nil},
 		{"valid quantity", 500, nil},
 		{"maximum quantity", 1_000, nil},
-		{"below minimum", 0, ErrInvalidQuantity},
+		{"below minimum", 200, ErrQuantityBelowMinimum},
+		{"zero", 0, ErrInvalidQuantity},
 		{"above maximum", 1_100, ErrInvalidQuantity},
 		{"not aligned to lot", 150, ErrQuantityNotOnLot},
 		{"exceeds signed BIGINT", uint64(math.MaxInt64) + 1, ErrInvalidQuantity},

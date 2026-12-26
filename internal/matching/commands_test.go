@@ -35,10 +35,13 @@ func TestWorkerCancel(t *testing.T) {
 	if cancelled.Status != domain.OrderStatusCancelled || cancelled.FilledUnits != 200 || cancelled.RemainingQuantity != 300 {
 		t.Fatalf("cancelled = %+v", cancelled)
 	}
-	for name, id := range map[string]domain.OrderID{"repeat": maker.ID(), "filled": taker.ID(), "unknown": 1 << 40} {
+	for name, id := range map[string]domain.OrderID{"repeat": maker.ID(), "unknown": 1 << 40} {
 		if _, err := worker.Cancel(ctx, id, owner); !errors.Is(err, ErrOrderNotOpen) {
 			t.Errorf("%s cancel error = %v, want %v", name, err, ErrOrderNotOpen)
 		}
+	}
+	if _, err := worker.Cancel(ctx, taker.ID(), other); !errors.Is(err, ErrOrderNotOpen) {
+		t.Errorf("filled cancel error = %v, want %v", err, ErrOrderNotOpen)
 	}
 	if depth, err := worker.Depth(ctx, 1); err != nil || len(depth.Asks) != 0 {
 		t.Fatalf("Depth() = %+v, %v; want empty asks", depth, err)

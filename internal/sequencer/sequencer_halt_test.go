@@ -10,7 +10,7 @@ import (
 )
 
 func TestExecuteReleasesSequenceWhenCommandNeverReachedEngine(t *testing.T) {
-	for _, dropped := range []error{matching.ErrWorkerClosed, context.Canceled, context.DeadlineExceeded} {
+	for _, dropped := range []error{matching.ErrWorkerClosed, matching.ErrNilWorker, matching.ErrNilContext, matching.ErrNilOrder, context.Canceled, context.DeadlineExceeded} {
 		seq, _ := New(5, 0)
 		exec := &fakeExecutor{err: dropped}
 		if _, err := seq.Execute(context.Background(), exec, nil, testTime, 0, 0); !errors.Is(err, dropped) {

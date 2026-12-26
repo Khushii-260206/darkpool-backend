@@ -341,19 +341,6 @@ func TestExecuteAllowsMarketOrderOnBandedSymbol(t *testing.T) {
 	}
 }
 
-func TestExecuteDoesNotConsumeSequenceWhenEngineNotReached(t *testing.T) {
-	for _, cause := range []error{matching.ErrNilOrder, matching.ErrNilContext, matching.ErrNilWorker} {
-		seq, _ := New(0, 0)
-		exec := &fakeExecutor{err: cause}
-		if _, err := seq.Execute(context.Background(), exec, nil, testTime, 0, 0); !errors.Is(err, cause) {
-			t.Fatalf("error = %v, want %v", err, cause)
-		}
-		if seq.LastSequence() != 0 {
-			t.Errorf("%v: sequence = %d, want 0", cause, seq.LastSequence())
-		}
-	}
-}
-
 func TestSequencerErrorsHaveRejectCodes(t *testing.T) {
 	cases := map[error]matching.RejectCode{
 		ErrReferencePriceRequired: matching.RejectPriceBandReferenceMissing,

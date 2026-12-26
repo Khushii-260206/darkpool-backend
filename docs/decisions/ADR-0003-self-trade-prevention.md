@@ -33,7 +33,7 @@ When matching reaches a crossing resting order owned by the incoming order's acc
 - The incoming order then follows its time-in-force as usual, so a GTC remainder rests.
 - Cancellations are applied together with the fills. If matching fails, none of them happen.
 
-`Process` does not yet report which resting orders it cancelled. This must be added before balances are reserved against resting orders.
+`ProcessDetailed` and `Amend` report each cancelled resting order in `Adjustments` with the quantity it released, so reserved balances can be freed.
 
 ### Decrement both
 
@@ -44,7 +44,7 @@ When matching reaches a crossing resting order owned by the incoming order's acc
 - Matching continues while the incoming order has quantity left.
 - The changes are applied together with the fills. If matching fails, none of them happen.
 
-An order's quantity can therefore end up lower than the client submitted, and below the symbol minimum. `Process` does not yet report which resting orders were reduced or cancelled.
+An order's quantity can therefore end up lower than the client submitted, and below the symbol minimum. `ProcessDetailed` and `Amend` report each reduced or cancelled resting order in `Adjustments`. `Process` returns only the trades.
 
 ### Checks before matching
 

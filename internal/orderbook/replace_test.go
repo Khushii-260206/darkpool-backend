@@ -28,7 +28,7 @@ func TestFailedReplaceRestoresQueuePosition(t *testing.T) {
 			t.Fatal(err)
 		}
 		duplicate := orders[(position+1)%3]
-		if err := book.ApplyChanges(MatchChanges{Replaces: orders[position].ID(), Resting: duplicate}); err == nil {
+		if err := book.ApplyChanges(MatchChanges{Replaces: orders[position].ID(), Resting: duplicate}); !errors.Is(err, ErrDuplicateOrder) {
 			t.Fatal("expected duplicate order error")
 		}
 		after, err := book.OpposingOrderSnapshots(domain.OrderSideBuy)

@@ -67,6 +67,26 @@ func TestOrderReplaced(t *testing.T) {
 		}
 	}
 
+	reduced := order
+	reduced.filledUnits = 0
+	for name, tc := range map[string]struct {
+		current int64
+		price   Price
+		amended int64
+		want    error
+	}{
+		"repeat below minimum":       {10, price, 10, nil},
+		"raise to the minimum":       {10, price, 20, nil},
+		"price change below minimum": {10, Price{symbol: symbol, units: 105}, 10, ErrQuantityBelowMinimum},
+		"reduce a normal order":      {100, price, 10, ErrQuantityBelowMinimum},
+		"zero quantity":              {10, price, 0, ErrInvalidQuantity},
+	} {
+		reduced.quantity = quantity(tc.current)
+		if _, err := reduced.Replaced(tc.price, quantity(tc.amended)); !errors.Is(err, tc.want) {
+			t.Errorf("%s: error = %v, want %v", name, err, tc.want)
+		}
+	}
+
 	market := order
 	market.orderType = OrderTypeMarket
 	if _, err := market.Replaced(price, quantity(50)); !errors.Is(err, ErrOrderNotAmendable) {

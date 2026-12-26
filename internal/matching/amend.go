@@ -19,6 +19,7 @@ type Amendment struct {
 type AmendResult struct {
 	Order        orderbook.OrderSnapshot
 	Trades       []domain.Trade
+	Adjustments  []Adjustment
 	PriorityKept bool
 }
 
@@ -57,11 +58,15 @@ func (e *Engine) Amend(amendment Amendment, execution ExecutionMetadata) (AmendR
 	if err != nil {
 		return AmendResult{}, err
 	}
-	trades, err := e.apply(&replacement, plan, current.ID())
+	applied, err := e.apply(&replacement, plan, current.ID())
 	if err != nil && !errors.Is(err, ErrSelfTrade) {
 		return AmendResult{}, err
 	}
-	return AmendResult{Order: e.snapshotAfterAmend(replacement), Trades: trades}, err
+	return AmendResult{
+		Order:       e.snapshotAfterAmend(replacement),
+		Trades:      applied.Trades,
+		Adjustments: applied.Adjustments,
+	}, err
 }
 
 func (e *Engine) reduce(current domain.Order, quantity domain.Quantity) (AmendResult, error) {

@@ -3,6 +3,7 @@ package sequencer
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 
@@ -134,21 +135,33 @@ func TestSequencerAssignsUniqueSequencesConcurrently(t *testing.T) {
 		t.Fatal(err)
 	}
 	target := &countingTarget{}
+	symbol := testSymbol(t)
+	sequences := make([]int64, 100)
 	var group sync.WaitGroup
-	for range 50 {
+	for i := range 50 {
+		order := limitOrder(t, symbol, 1, 1, domain.OrderSideBuy, 100, 1)
 		group.Go(func() {
-			if _, _, err := sequencer.Cancel(context.Background(), target, 1, 1); err != nil {
+			_, sequence, err := sequencer.Cancel(context.Background(), target, 1, 1)
+			if err != nil {
 				t.Error(err)
 			}
+			sequences[2*i] = sequence
 		})
 		group.Go(func() {
-			order := limitOrder(t, testSymbol(t), 1, 1, domain.OrderSideBuy, 100, 1)
-			if _, err := sequencer.Execute(context.Background(), &fakeExecutor{}, order, testTime, 0, 0); err != nil {
+			exec := &fakeExecutor{}
+			if _, err := sequencer.Execute(context.Background(), exec, order, testTime, 0, 0); err != nil {
 				t.Error(err)
 			}
+			sequences[2*i+1] = exec.last.Sequence
 		})
 	}
 	group.Wait()
+	slices.Sort(sequences)
+	for i, sequence := range sequences {
+		if sequence != int64(i+1) {
+			t.Fatalf("sorted sequences[%d] = %d, want %d", i, sequence, i+1)
+		}
+	}
 	if got := sequencer.LastSequence(); got != 100 {
 		t.Fatalf("LastSequence() = %d, want 100", got)
 	}

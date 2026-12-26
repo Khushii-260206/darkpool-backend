@@ -10,8 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -214,15 +214,12 @@ func TestSameCommandStreamGivesSameResult(t *testing.T) {
 func TestConcurrentReplaysDoNotAffectEachOther(t *testing.T) {
 	commands := commandStream(1, 1000)
 	want := replay(t, matching.SelfTradeCancelNewest, commands)
-	var group sync.WaitGroup
-	for range 8 {
-		group.Go(func() {
-			if !slices.Equal(want, replay(t, matching.SelfTradeCancelNewest, commands)) {
-				t.Error("concurrent replay differs")
-			}
+	for i := range 8 {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			compareTranscripts(t, want, replay(t, matching.SelfTradeCancelNewest, commands))
 		})
 	}
-	group.Wait()
 }
 
 func TestEngineHasNoHiddenInputs(t *testing.T) {

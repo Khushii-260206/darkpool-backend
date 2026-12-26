@@ -15,8 +15,8 @@ An amend names the order, its account, the new price and the new total quantity,
 - The same price with the same or a lower quantity keeps queue priority. An unchanged amend does nothing, so a retry is safe.
 - A price change or a higher quantity is a cancel followed by a new order: the order goes to the back of its price level, and if the new price crosses the book it matches as the taker.
 - The order keeps its ID, client order ID and filled quantity.
-- The new quantity must be above the filled quantity and within the symbol limits. To drop the remainder, cancel the order.
-- A replacement is checked like a new order: symbol status, price band, post-only and self-trade prevention. If it is rejected, the resting order is left unchanged.
+- The new quantity must be above the filled quantity and within the symbol limits. To drop the remainder, cancel the order. An order that self-trade prevention has already reduced below the symbol minimum can still be repeated or reduced at the same price.
+- A replacement is checked like a new order: symbol status, price band, post-only and self-trade prevention. If it is rejected, the resting order is left unchanged. The exception is cancel newest, where a self-trade cancels the amended order.
 - While the symbol is halted or disabled, only amends that keep priority are accepted, because they can only reduce exposure.
 - An order that is unknown, closed or owned by another account gives `ErrOrderNotOpen`. An invalid new quantity gives a quantity error or `INVALID_AMEND`.
 - Amends go through the worker queue and take a sequence number from the sequencer.

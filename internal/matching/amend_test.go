@@ -380,6 +380,87 @@ func TestRandomAmendsKeepInvariants(t *testing.T) {
 	}
 }
 
+func TestAmendOrderReducedBelowMinimum(t *testing.T) {
+	base, _, owner, _ := newMatchingTestSetup(t)
+	lot := int64(base.LotSize())
+	symbol, err := domain.NewSymbolWithConfig(base.Code(), base.BaseAsset(), base.QuoteAsset(), base.TickSize(), base.LotSize(), domain.SymbolConfig{
+		MinQuantity: uint64(10 * lot),
+		MaxQuantity: uint64(100 * lot),
+		Status:      domain.SymbolStatusTrading,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	book, err := orderbook.NewOrderBook(symbol)
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine, err := NewEngine(book, WithSelfTradePrevention(SelfTradeDecrementBoth))
+	if err != nil {
+		t.Fatal(err)
+	}
+	maker := newMatchingTestOrder(t, symbol, owner, domain.OrderSideSell, domain.OrderTypeLimit, 100_000, 20*lot)
+	processMatchingOrder(t, engine, maker)
+	processMatchingOrder(t, engine, newMatchingTestOrder(t, symbol, owner, domain.OrderSideBuy, domain.OrderTypeLimit, 100_000, 15*lot))
+
+	rejected := []struct {
+		name     string
+		price    int64
+		quantity int64
+	}{
+		{"quantity up below minimum", 100_000, 6 * lot},
+		{"price change below minimum", 101_000, 5 * lot},
+	}
+	for _, tc := range rejected {
+		before := bookState(t, book)
+		_, err := engine.Amend(amendment(t, symbol, maker.ID(), owner, tc.price, tc.quantity), newMatchingTestExecution())
+		if !errors.Is(err, domain.ErrQuantityBelowMinimum) || !reflect.DeepEqual(before, bookState(t, book)) {
+			t.Fatalf("%s: error = %v", tc.name, err)
+		}
+	}
+
+	for _, quantity := range []int64{5 * lot, 4 * lot} {
+		result, err := engine.Amend(amendment(t, symbol, maker.ID(), owner, 100_000, quantity), newMatchingTestExecution())
+		if err != nil || !result.PriorityKept || result.Order.RemainingQuantity != quantity {
+			t.Fatalf("Amend(%d) = %+v, %v", quantity, result, err)
+		}
+	}
+	if err := book.CheckInvariants(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAmendCannotReduceBelowMinimum(t *testing.T) {
+	order := newMinimumTestOrder(t)
+	price, _ := order.Price()
+	quantity, err := domain.NewQuantity(order.Symbol(), int64(order.Symbol().LotSize()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := order.Replaced(price, quantity); !errors.Is(err, domain.ErrQuantityBelowMinimum) {
+		t.Fatalf("Replaced() error = %v", err)
+	}
+}
+
+func newMinimumTestOrder(t *testing.T) domain.Order {
+	t.Helper()
+	base, _, owner, _ := newMatchingTestSetup(t)
+	lot := int64(base.LotSize())
+	symbol, err := domain.NewSymbolWithConfig(base.Code(), base.BaseAsset(), base.QuoteAsset(), base.TickSize(), base.LotSize(), domain.SymbolConfig{
+		MinQuantity: uint64(10 * lot),
+		MaxQuantity: uint64(100 * lot),
+		Status:      domain.SymbolStatusTrading,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := newMatchingTestOrder(t, symbol, owner, domain.OrderSideSell, domain.OrderTypeLimit, 100_000, 20*lot)
+	if err := order.Open(); err != nil {
+		t.Fatal(err)
+	}
+	return *order
+}
+
 func TestWorkerAmend(t *testing.T) {
 	symbol, book, owner, _ := newMatchingTestSetup(t)
 	worker, err := NewWorker(newMatchingTestEngine(t, book), 4)

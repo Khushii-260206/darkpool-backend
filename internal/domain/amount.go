@@ -19,7 +19,7 @@ type Amount struct {
 }
 
 func NewAmount(asset Asset, units int64) (Amount, error) {
-	if !isValidAmountAsset(asset) {
+	if !asset.IsValid() {
 		return Amount{}, ErrInvalidAmountAsset
 	}
 	if units < 0 {
@@ -31,17 +31,8 @@ func NewAmount(asset Asset, units int64) (Amount, error) {
 	}, nil
 }
 
-func isValidAmountAsset(asset Asset) bool {
-	_, err := NewAsset(
-		asset.Code(),
-		asset.Name(),
-		asset.Precision(),
-	)
-	return err == nil
-}
-
 func (a Amount) IsValid() bool {
-	return isValidAmountAsset(a.asset) && a.units >= 0
+	return a.asset.IsValid() && a.units >= 0
 }
 
 func (a Amount) Asset() Asset {
@@ -54,13 +45,13 @@ func (a Amount) Units() int64 {
 
 func (a Amount) Add(other Amount) (Amount, error) {
 	if !a.IsValid() {
-		if !isValidAmountAsset(a.asset) {
+		if !a.asset.IsValid() {
 			return Amount{}, ErrInvalidAmountAsset
 		}
 		return Amount{}, ErrNegativeAmount
 	}
 	if !other.IsValid() {
-		if !isValidAmountAsset(other.asset) {
+		if !other.asset.IsValid() {
 			return Amount{}, ErrInvalidAmountAsset
 		}
 		return Amount{}, ErrNegativeAmount
@@ -79,13 +70,13 @@ func (a Amount) Add(other Amount) (Amount, error) {
 
 func (a Amount) Subtract(other Amount) (Amount, error) {
 	if !a.IsValid() {
-		if !isValidAmountAsset(a.asset) {
+		if !a.asset.IsValid() {
 			return Amount{}, ErrInvalidAmountAsset
 		}
 		return Amount{}, ErrNegativeAmount
 	}
 	if !other.IsValid() {
-		if !isValidAmountAsset(other.asset) {
+		if !other.asset.IsValid() {
 			return Amount{}, ErrInvalidAmountAsset
 		}
 		return Amount{}, ErrNegativeAmount

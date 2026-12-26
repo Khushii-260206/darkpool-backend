@@ -14,15 +14,16 @@ The project is under active development. Not every planned capability is impleme
 
 - Core financial domain types and their unit tests.
 - Order book and price-level management.
-- Matching engine and worker.
+- Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
+- Self-trade prevention, order cancel and amend, symbol halt and price bands.
 - Sequencer for command sequence numbers and trade ID allocation.
 - PostgreSQL migration files covering assets, symbols, accounts, balances, orders, trades, ledger, reconciliation, and candles.
-- Go formatting, linting, and test tooling.
+- Order book depth snapshots and invariant checks.
+- Go formatting, linting, test and benchmark tooling.
 - GitHub Actions and GitLab CI pipelines.
 
 ### Planned
 
-- Complete order lifecycle and time-in-force policies.
 - Risk checks and funds reservation.
 - Double-entry ledger integration.
 - Write-ahead logging, snapshots, and crash recovery.
@@ -51,6 +52,7 @@ The project is under active development. Not every planned capability is impleme
 │   └── compose/        # Local development services
 ├── docs/
 │   └── decisions/      # Architecture Decision Records
+├── scripts/            # Migration checks
 ├── internal/
 │   ├── domain/         # Core financial domain types
 │   ├── matching/       # Matching engine and worker
@@ -126,10 +128,15 @@ The Makefile provides shortcuts for common development tasks.
 | `make hooks` | Enable the repository Git hooks |
 | `make cover` | Generate and display test coverage |
 | `make bench` | Run benchmarks |
+| `make check-migrations` | Apply, roll back and test the migrations on an empty database |
 | `make up` | Start the local PostgreSQL container |
 | `make down` | Stop the local PostgreSQL container |
 
 `make up` needs a running Docker daemon. The default credentials are for local development only and can be overridden with `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` and `POSTGRES_PORT`. Migrations are not applied automatically.
+
+`make check-migrations` needs `psql` and a `DATABASE_URL` that points to an empty database. It removes the schema again when it finishes, so never point it at a database you want to keep.
+
+Matching scenarios, benchmark results and the performance journal are in [docs](docs).
 
 ## Engineering Principles
 

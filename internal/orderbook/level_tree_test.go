@@ -11,11 +11,13 @@ func TestLevelTreeMatchesSortedSlice(t *testing.T) {
 		random := rand.New(rand.NewPCG(seed, 50))
 		tree := levelTree{}
 		keys := []int64{}
+		levels := map[int64]*PriceLevel{}
 		for step := range 400 {
 			key := int64(random.IntN(100) - 50)
 			at, found := slices.BinarySearch(keys, key)
 			if random.IntN(5) < 3 {
-				tree.insert(key, &PriceLevel{})
+				levels[key] = &PriceLevel{}
+				tree.insert(key, levels[key])
 				if !found {
 					keys = slices.Insert(keys, at, key)
 				}
@@ -28,6 +30,9 @@ func TestLevelTreeMatchesSortedSlice(t *testing.T) {
 			got := []int64{}
 			for _, node := range tree.nodes() {
 				got = append(got, node.key)
+				if node.level != levels[node.key] {
+					t.Fatalf("seed %d step %d: key %d holds another level", seed, step, node.key)
+				}
 			}
 			if !slices.Equal(got, keys) || tree.len() != len(keys) {
 				t.Fatalf("seed %d step %d: keys = %v, want %v", seed, step, got, keys)

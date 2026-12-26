@@ -12,6 +12,34 @@ permissions:
   contents: read
 
 jobs:
+  migrations:
+    name: Database migrations
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: darkpool
+          POSTGRES_PASSWORD: darkpool
+          POSTGRES_DB: darkpool
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U darkpool -d darkpool"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Check migrations
+        env:
+          DATABASE_URL: postgres://darkpool:darkpool@localhost:5432/darkpool?sslmode=disable
+        run: sh scripts/check-migrations.sh
+
   checks:
     name: Format, Vet, Lint, Test and Build
     runs-on: ubuntu-latest

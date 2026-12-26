@@ -13,9 +13,9 @@ var (
 	ErrInvalidPriceLevel      = errors.New("price level is invalid")
 	ErrInvalidRestingOrder    = errors.New("only limit orders can rest in the order book")
 	ErrOrderPriceMismatch     = errors.New("order price does not match price level")
-	ErrOrderSymbolMismatch    = errors.New("order symbol does not match price level")
+	ErrOrderSymbolMismatch    = errors.New("order symbol does not match")
 	ErrInvalidRestingStatus   = errors.New("order must be open or partially filled")
-	ErrDuplicateOrder         = errors.New("order already exists in price level")
+	ErrDuplicateOrder         = errors.New("order already exists")
 	ErrInvalidRestingQty      = errors.New("resting order must have positive remaining quantity")
 	ErrInvalidRestingID       = errors.New("resting order has invalid ID")
 	ErrCorruptPriceLevelOrder = errors.New("invalid order stored in price level")
@@ -124,16 +124,6 @@ func (p *PriceLevel) contains(order *domain.Order) bool {
 	}
 	element, exists := p.index[order.ID()]
 	return exists && element.Value == order
-}
-
-func (p *PriceLevel) removeFirstOrder() (*domain.Order, bool) {
-	order, ok := p.firstOrder()
-	if !ok {
-		return nil, false
-	}
-	p.orders.Remove(p.orders.Front())
-	delete(p.index, order.ID())
-	return order, true
 }
 
 func (p *PriceLevel) removeOrder(id domain.OrderID) (*domain.Order, bool) {

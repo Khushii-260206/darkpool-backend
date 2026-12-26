@@ -191,13 +191,14 @@ func (o *oracle) amend(id domain.OrderID, account domain.AccountID, price, quant
 		return oracleOrder{}, nil, RejectOrderNotFound
 	}
 	current := o.resting[at]
-	if quantity < o.minimum {
+	reducing := price == current.price && quantity <= current.quantity
+	if quantity < o.minimum && (!reducing || current.quantity >= o.minimum) {
 		return current, nil, RejectQuantityBelowMinimum
 	}
 	if quantity <= current.filled {
 		return current, nil, RejectInvalidAmend
 	}
-	if price == current.price && quantity <= current.quantity {
+	if reducing {
 		o.resting[at].quantity = quantity
 		return o.resting[at], nil, RejectNone
 	}

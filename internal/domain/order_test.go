@@ -101,10 +101,6 @@ func newTestOrder(
 	quantity Quantity,
 ) Order {
 	t.Helper()
-	tif := TimeInForceGTC
-	if orderType == OrderTypeMarket {
-		tif = TimeInForceIOC
-	}
 	createdAt := time.Date(
 		2026, time.December, 1,
 		12, 0, 0, 0,
@@ -117,7 +113,7 @@ func newTestOrder(
 		symbol,
 		side,
 		orderType,
-		tif,
+		TimeInForceGTC,
 		price,
 		quantity,
 		false,
@@ -541,6 +537,10 @@ func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	validFill, err := NewQuantity(symbol, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := order.Open(); err != nil {
 		t.Fatal(err)
 	}
@@ -556,13 +556,13 @@ func TestOrderApplyFillRejectsInvalidFills(t *testing.T) {
 		{
 			"order is still new",
 			func() Order { o := order; o.status = OrderStatusNew; return o }(),
-			otherFill,
+			validFill,
 			ErrOrderNotFillable,
 		},
 		{
 			"order is cancelled",
 			func() Order { o := order; o.status = OrderStatusCancelled; return o }(),
-			otherFill,
+			validFill,
 			ErrOrderNotFillable,
 		},
 	}

@@ -261,9 +261,6 @@ func TestEnginePartiallyFillsMaker(t *testing.T) {
 	if taker.Status() != domain.OrderStatusFilled {
 		t.Errorf("taker status = %v, want FILLED", taker.Status())
 	}
-	if _, exists := book.GetOrderSnapshot(maker.ID()); !exists {
-		t.Error("partially filled maker should remain in book")
-	}
 }
 
 func TestEngineRestsUnmatchedLimitOrder(t *testing.T) {
@@ -490,9 +487,6 @@ func TestEnginePreventsSelfTrade(t *testing.T) {
 	if resting(t, book, maker).Status != domain.OrderStatusOpen {
 		t.Errorf("maker status = %v, want OPEN", resting(t, book, maker).Status)
 	}
-	if _, exists := book.GetOrderSnapshot(maker.ID()); !exists {
-		t.Error("maker order should remain in book")
-	}
 }
 
 func TestEngineDoesNotCancelNonCrossingSameAccountOrder(t *testing.T) {
@@ -566,9 +560,6 @@ func TestEnginePreventsSelfTradeAfterEarlierExecution(t *testing.T) {
 	}
 	if resting(t, book, selfMaker).Status != domain.OrderStatusOpen {
 		t.Errorf("self maker status = %v, want OPEN", resting(t, book, selfMaker).Status)
-	}
-	if _, exists := book.GetOrderSnapshot(selfMaker.ID()); !exists {
-		t.Error("self maker should remain in book")
 	}
 }
 
@@ -980,8 +971,8 @@ func TestEngineRejectsDuplicateIncomingOrderIDBeforeMutation(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = engine.Process(&duplicate, newMatchingTestExecution())
-	if err == nil {
-		t.Fatal("expected duplicate order ID to be rejected")
+	if !errors.Is(err, orderbook.ErrDuplicateOrder) {
+		t.Fatalf("Process() error = %v, want %v", err, orderbook.ErrDuplicateOrder)
 	}
 	if duplicate.Status() != domain.OrderStatusNew {
 		t.Errorf("duplicate status = %v, want NEW", duplicate.Status())

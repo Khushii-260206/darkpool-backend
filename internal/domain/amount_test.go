@@ -202,8 +202,6 @@ func TestAmountAdd(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			firstUnitsBefore := tt.first.Units()
-			secondUnitsBefore := tt.second.Units()
 			result, err := tt.first.Add(tt.second)
 			if tt.expectedError != nil {
 				if !errors.Is(err, tt.expectedError) {
@@ -219,12 +217,6 @@ func TestAmountAdd(t *testing.T) {
 			}
 			if result.Asset() != btc {
 				t.Errorf("expected asset %+v, got %+v", btc, result.Asset())
-			}
-			if tt.first.Units() != firstUnitsBefore {
-				t.Error("first amount was modified")
-			}
-			if tt.second.Units() != secondUnitsBefore {
-				t.Error("second amount was modified")
 			}
 		})
 	}
@@ -312,8 +304,6 @@ func TestAmountSubtract(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			firstUnitsBefore := tt.first.Units()
-			secondUnitsBefore := tt.second.Units()
 			result, err := tt.first.Subtract(tt.second)
 			if tt.expectedError != nil {
 				if !errors.Is(err, tt.expectedError) {
@@ -329,12 +319,6 @@ func TestAmountSubtract(t *testing.T) {
 			}
 			if result.Asset() != btc {
 				t.Errorf("expected asset %+v, got %+v", btc, result.Asset())
-			}
-			if tt.first.Units() != firstUnitsBefore {
-				t.Error("first amount was modified")
-			}
-			if tt.second.Units() != secondUnitsBefore {
-				t.Error("second amount was modified")
 			}
 		})
 	}

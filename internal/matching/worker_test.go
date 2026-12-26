@@ -639,17 +639,16 @@ func TestWorkerHandlesConcurrentSubmitAndClose(t *testing.T) {
 	}
 
 	start := make(chan struct{})
-	errs := make(chan error, orderCount)
+	errs := make([]error, orderCount)
 	var wg sync.WaitGroup
 
-	for _, order := range orders {
+	for i, order := range orders {
 		wg.Add(1)
-		go func(order *domain.Order) {
+		go func(i int, order *domain.Order) {
 			defer wg.Done()
 			<-start
-			_, err := worker.Submit(context.Background(), order, newMatchingTestExecution())
-			errs <- err
-		}(order)
+			_, errs[i] = worker.Submit(context.Background(), order, newMatchingTestExecution())
+		}(i, order)
 	}
 
 	closeResult := make(chan error, 1)
@@ -660,15 +659,24 @@ func TestWorkerHandlesConcurrentSubmitAndClose(t *testing.T) {
 
 	close(start)
 	wg.Wait()
-	close(errs)
-
-	for err := range errs {
-		if err != nil && !errors.Is(err, ErrWorkerClosed) {
-			t.Errorf("concurrent Submit() error = %v, want nil or ErrWorkerClosed", err)
-		}
-	}
 
 	if err := <-closeResult; err != nil {
 		t.Fatalf("concurrent Close() error = %v", err)
+	}
+
+	for i, order := range orders {
+		_, inBook := book.GetOrderSnapshot(order.ID())
+		switch {
+		case errs[i] == nil:
+			if !inBook || order.Status() != domain.OrderStatusOpen {
+				t.Errorf("accepted order %d: in book %v, status %v", order.ID(), inBook, order.Status())
+			}
+		case errors.Is(errs[i], ErrWorkerClosed):
+			if inBook || order.Status() != domain.OrderStatusNew {
+				t.Errorf("rejected order %d: in book %v, status %v", order.ID(), inBook, order.Status())
+			}
+		default:
+			t.Errorf("concurrent Submit() error = %v, want nil or ErrWorkerClosed", errs[i])
+		}
 	}
 }

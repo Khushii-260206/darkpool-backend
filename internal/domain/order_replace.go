@@ -17,7 +17,12 @@ func (o Order) Replaced(price Price, quantity Quantity) (Order, error) {
 	if quantity.Symbol() != o.symbol {
 		return Order{}, ErrOrderQuantitySymbolMismatch
 	}
-	if err := o.symbol.ValidateQuantity(uint64(quantity.Units())); err != nil {
+	validateQuantity := o.symbol.ValidateQuantity
+	belowMinimum := uint64(o.quantity.Units()) < o.symbol.MinQuantity()
+	if belowMinimum && o.price != nil && validPrice == *o.price && quantity.Units() <= o.quantity.Units() {
+		validateQuantity = o.symbol.ValidateExecutionQuantity
+	}
+	if err := validateQuantity(uint64(quantity.Units())); err != nil {
 		return Order{}, err
 	}
 	if quantity.Units() <= o.filledUnits {

@@ -76,72 +76,80 @@ func (e *Engine) Process(
 	incoming *domain.Order,
 	execution ExecutionMetadata,
 ) ([]domain.Trade, error) {
+	result, err := e.ProcessDetailed(incoming, execution)
+	return result.Trades, err
+}
+
+func (e *Engine) ProcessDetailed(
+	incoming *domain.Order,
+	execution ExecutionMetadata,
+) (ProcessResult, error) {
 	if e == nil || e.book == nil {
-		return nil, ErrNilOrderBook
+		return ProcessResult{}, ErrNilOrderBook
 	}
 	if incoming == nil {
-		return nil, ErrNilOrder
+		return ProcessResult{}, ErrNilOrder
 	}
 	if err := validateExecutionMetadata(execution); err != nil {
-		return nil, err
+		return ProcessResult{}, err
 	}
 	if incoming.Status() != domain.OrderStatusNew {
-		return nil, ErrInvalidOrderStatus
+		return ProcessResult{}, ErrInvalidOrderStatus
 	}
 	if e.status != domain.SymbolStatusTrading {
-		return nil, domain.ErrSymbolNotTrading
+		return ProcessResult{}, domain.ErrSymbolNotTrading
 	}
 	if incoming.Symbol() != e.book.Symbol() {
-		return nil, ErrOrderSymbolMismatch
+		return ProcessResult{}, ErrOrderSymbolMismatch
 	}
 	if err := e.book.ValidateIncomingOrder(incoming); err != nil {
-		return nil, fmt.Errorf("validate incoming order: %w", err)
+		return ProcessResult{}, fmt.Errorf("validate incoming order: %w", err)
 	}
 	if !incoming.Side().IsValid() {
-		return nil, ErrInvalidOrderSide
+		return ProcessResult{}, ErrInvalidOrderSide
 	}
 	if !incoming.Type().IsValid() {
-		return nil, ErrInvalidOrderType
+		return ProcessResult{}, ErrInvalidOrderType
 	}
 	if !incoming.TimeInForce().IsValid() {
-		return nil, ErrInvalidOrderTIF
+		return ProcessResult{}, ErrInvalidOrderTIF
 	}
 	if incoming.PostOnly() {
 		if incoming.Type() != domain.OrderTypeLimit {
-			return nil, domain.ErrPostOnlyRequiresLimit
+			return ProcessResult{}, domain.ErrPostOnlyRequiresLimit
 		}
 		if incoming.TimeInForce() != domain.TimeInForceGTC {
-			return nil, domain.ErrPostOnlyRequiresGTC
+			return ProcessResult{}, domain.ErrPostOnlyRequiresGTC
 		}
 	}
 	if incoming.Type() == domain.OrderTypeLimit {
 		price, exists := incoming.Price()
 		if !exists || !price.IsValid() || price.Symbol() != incoming.Symbol() {
-			return nil, ErrInvalidOrderPrice
+			return ProcessResult{}, ErrInvalidOrderPrice
 		}
 	}
 	if err := validatePriceBand(incoming, execution.ReferencePrice); err != nil {
-		return nil, err
+		return ProcessResult{}, err
 	}
 	if incoming.PostOnly() && e.wouldCross(incoming) {
-		return nil, ErrPostOnlyWouldTrade
+		return ProcessResult{}, ErrPostOnlyWouldTrade
 	}
 	if incoming.TimeInForce() == domain.TimeInForceFOK {
 		canFill, err := e.canFullyFill(incoming)
 		if err != nil {
-			return nil, fmt.Errorf("check fill-or-kill liquidity: %w", err)
+			return ProcessResult{}, fmt.Errorf("check fill-or-kill liquidity: %w", err)
 		}
 		if !canFill {
-			return nil, ErrInsufficientLiquidity
+			return ProcessResult{}, ErrInsufficientLiquidity
 		}
 	}
 	taker := *incoming
 	if err := taker.Open(); err != nil {
-		return nil, fmt.Errorf("simulate incoming order opening: %w", err)
+		return ProcessResult{}, fmt.Errorf("simulate incoming order opening: %w", err)
 	}
 	plan, err := e.prepareMatchingPlan(taker, execution)
 	if err != nil {
-		return nil, err
+		return ProcessResult{}, err
 	}
 	return e.apply(incoming, plan, 0)
 }
@@ -150,7 +158,7 @@ func (e *Engine) apply(
 	incoming *domain.Order,
 	plan matchingPlan,
 	replaces domain.OrderID,
-) ([]domain.Trade, error) {
+) (ProcessResult, error) {
 	result := plan.Incoming
 	var resting *domain.Order
 	var outcome error
@@ -158,16 +166,20 @@ func (e *Engine) apply(
 	case result.Status().IsTerminal():
 	case plan.CancelIncoming:
 		if err := result.Cancel(); err != nil {
-			return nil, fmt.Errorf("cancel self-trading incoming order: %w", err)
+			return ProcessResult{}, fmt.Errorf("cancel self-trading incoming order: %w", err)
 		}
 		outcome = ErrSelfTrade
 	case result.Type() == domain.OrderTypeMarket ||
 		result.TimeInForce() == domain.TimeInForceIOC:
 		if err := result.Cancel(); err != nil {
-			return nil, fmt.Errorf("cancel unfilled remainder: %w", err)
+			return ProcessResult{}, fmt.Errorf("cancel unfilled remainder: %w", err)
 		}
 	default:
 		resting = &result
+	}
+	adjustments, err := e.adjustments(plan)
+	if err != nil {
+		return ProcessResult{}, err
 	}
 	if err := e.book.ApplyChanges(orderbook.MatchChanges{
 		Fills:      plan.Fills,
@@ -176,10 +188,10 @@ func (e *Engine) apply(
 		Resting:    resting,
 		Replaces:   replaces,
 	}); err != nil {
-		return nil, fmt.Errorf("apply match: %w", err)
+		return ProcessResult{}, fmt.Errorf("apply match: %w", err)
 	}
 	*incoming = result
-	return plan.Trades, outcome
+	return ProcessResult{Trades: plan.Trades, Adjustments: adjustments}, outcome
 }
 
 func (e *Engine) prepareMatchingPlan(

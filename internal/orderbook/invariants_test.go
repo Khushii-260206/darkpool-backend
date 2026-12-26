@@ -13,6 +13,26 @@ func TestOrderBookCheckInvariantsAcceptsEmptyBook(t *testing.T) {
 	}
 }
 
+func TestCancelAndRemoveLeaveCorruptedBookUntouched(t *testing.T) {
+	book := newTestOrderBook(t)
+	bid := addDepthOrder(t, book, domain.OrderSideBuy, 99_000, 100)
+	copied := *book.orders[bid.ID()]
+	book.orders[bid.ID()] = &copied
+
+	if err := book.CancelOrder(bid.ID()); !errors.Is(err, ErrOrderNotFound) {
+		t.Fatalf("CancelOrder() error = %v", err)
+	}
+	if err := copied.ApplyFill(copied.Quantity()); err != nil {
+		t.Fatal(err)
+	}
+	if err := book.RemoveFilledOrder(bid.ID()); !errors.Is(err, ErrOrderNotFound) {
+		t.Fatalf("RemoveFilledOrder() error = %v", err)
+	}
+	if got := book.bids.at(0).OrderCount(); got != 1 {
+		t.Fatalf("queue length = %d, want 1", got)
+	}
+}
+
 func TestOrderBookCheckInvariantsDetectsCorruption(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -54,8 +74,11 @@ func TestOrderBookCheckInvariantsDetectsCorruption(t *testing.T) {
 		}},
 		{"order on the wrong level", func(t *testing.T, book *OrderBook, bid *domain.Order) {
 			moved, _ := book.bids.at(0).removeOrder(bid.ID())
-			book.bids.at(1).orders.PushBack(moved)
 			addDepthOrder(t, book, domain.OrderSideBuy, 99_000, 100)
+			book.bids.at(1).index[moved.ID()] = book.bids.at(1).orders.PushBack(moved)
+		}},
+		{"stale node height", func(_ *testing.T, book *OrderBook, _ *domain.Order) {
+			book.bids.root.height++
 		}},
 		{"order listed twice", func(_ *testing.T, book *OrderBook, bid *domain.Order) {
 			book.bids.at(0).orders.PushBack(book.orders[bid.ID()])

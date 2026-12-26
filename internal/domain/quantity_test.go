@@ -145,7 +145,7 @@ func TestNewQuantityEnforcesSymbolLimits(t *testing.T) {
 			units: 1_000_000,
 		},
 		{
-			name:          "below minimum quantity",
+			name:          "zero quantity",
 			units:         0,
 			expectedError: ErrInvalidQuantity,
 		},
