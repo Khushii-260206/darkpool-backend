@@ -22,6 +22,7 @@ var (
 	ErrNilOrder            = errors.New("order is nil")
 	ErrNotNewOrder         = errors.New("only a new order can be reserved")
 	ErrNotBuyOrder         = errors.New("order is not a buy")
+	ErrNotSellOrder        = errors.New("order is not a sell")
 	ErrMarketBuyNoPrice    = errors.New("market buy has no price to reserve against")
 	ErrAlreadyReserved     = errors.New("order already has a reservation")
 	ErrReservationOverflow = errors.New("reservation exceeds the supported integer range")
@@ -82,6 +83,23 @@ func (r *Reserver) ReserveBuy(owner domain.Account, order *domain.Order) (Reserv
 	required, err := withMaxFee(notional, r.maxFeeBPS)
 	if err != nil {
 		return Reservation{}, err
+	}
+	return r.reserve(order, required)
+}
+
+func (r *Reserver) ReserveSell(owner domain.Account, order *domain.Order) (Reservation, error) {
+	if r == nil {
+		return Reservation{}, ErrNilReserver
+	}
+	if err := r.check(owner, order); err != nil {
+		return Reservation{}, err
+	}
+	if order.Side() != domain.OrderSideSell {
+		return Reservation{}, ErrNotSellOrder
+	}
+	required, err := domain.NewAmount(order.Symbol().BaseAsset(), order.Quantity().Units())
+	if err != nil {
+		return Reservation{}, fmt.Errorf("size sell order: %w", err)
 	}
 	return r.reserve(order, required)
 }

@@ -15,7 +15,7 @@ The project is under active development. Not every planned capability is impleme
 - Core financial domain types and their unit tests.
 - Available and held balance operations for user accounts.
 - In-memory deposits and withdrawals, idempotent by external reference.
-- Fund reservation for limit buy orders, including the maximum fee.
+- Fund reservation for limit buy orders, including the maximum fee, and for sell orders.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
