@@ -94,31 +94,31 @@ func TestResize(t *testing.T) {
 
 	for _, step := range []struct{ units, held int64 }{{8, 800}, {2, 200}, {2, 200}} {
 		snapshot.RemainingQuantity = step.units
-		if err := f.reserver.Resize(snapshot); err != nil {
+		if err := f.reserver.Resize(f.owner, snapshot); err != nil {
 			t.Fatal(err)
 		}
 		f.assertFunds(t, 1_000-step.held, step.held)
 	}
 	snapshot.RemainingQuantity = 11
-	if err := f.reserver.Resize(snapshot); !errors.Is(err, domain.ErrInsufficientAvailable) {
+	if err := f.reserver.Resize(f.owner, snapshot); !errors.Is(err, domain.ErrInsufficientAvailable) {
 		t.Errorf("overdraft error = %v", err)
 	}
 	f.assertFunds(t, 800, 200)
 
 	snapshot.Status = domain.OrderStatusCancelled
-	if err := f.reserver.Resize(snapshot); !errors.Is(err, ErrOrderNotResizable) {
+	if err := f.reserver.Resize(f.owner, snapshot); !errors.Is(err, ErrOrderNotResizable) {
 		t.Errorf("canceled error = %v", err)
 	}
 	snapshot.Status = domain.OrderStatusFilled
-	if err := f.reserver.Resize(snapshot); err != nil {
+	if err := f.reserver.Resize(f.owner, snapshot); err != nil {
 		t.Fatal(err)
 	}
 	f.assertFunds(t, 1_000, 0)
-	if err := f.reserver.Resize(snapshot); err != nil {
+	if err := f.reserver.Resize(f.owner, snapshot); err != nil {
 		t.Errorf("repeat filled error = %v", err)
 	}
 	snapshot.Status = domain.OrderStatusOpen
-	if err := f.reserver.Resize(snapshot); !errors.Is(err, ErrNoReservation) {
+	if err := f.reserver.Resize(f.owner, snapshot); !errors.Is(err, ErrNoReservation) {
 		t.Errorf("missing error = %v", err)
 	}
 }
@@ -169,6 +169,12 @@ func (s *session) settle(trades []domain.Trade, adjustments []matching.Adjustmen
 
 func (s *session) finish(order orderbook.OrderSnapshot) {
 	var err error
+	var owner domain.Account
+	for _, trader := range s.traders {
+		if trader.owner.ID() == order.AccountID {
+			owner = trader.owner
+		}
+	}
 	switch order.Status {
 	case domain.OrderStatusCancelled, domain.OrderStatusRejected:
 		if _, held := s.reserver.Reservation(order.ID); held {
@@ -176,10 +182,10 @@ func (s *session) finish(order orderbook.OrderSnapshot) {
 		}
 		delete(s.open, order.ID)
 	case domain.OrderStatusFilled:
-		err = s.reserver.Resize(order)
+		err = s.reserver.Resize(owner, order)
 		delete(s.open, order.ID)
 	default:
-		err = s.reserver.Resize(order)
+		err = s.reserver.Resize(owner, order)
 	}
 	if err != nil {
 		s.t.Fatal(err)
@@ -271,7 +277,7 @@ func (s *session) amend(book *orderbook.OrderBook) {
 	}
 	intended := before
 	intended.Price, intended.RemainingQuantity = price, quantity.Units()-before.FilledUnits
-	if err := s.reserver.Resize(intended); errors.Is(err, domain.ErrInsufficientAvailable) {
+	if err := s.reserver.Resize(trader.owner, intended); errors.Is(err, domain.ErrInsufficientAvailable) {
 		return
 	} else if err != nil {
 		s.t.Fatal(err)

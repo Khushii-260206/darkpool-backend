@@ -190,6 +190,9 @@ func TestEveryRejectCode(t *testing.T) {
 		{RejectInsufficientFunds, func(_ *testing.T, _ orderSpec) error {
 			return fmt.Errorf("reserve funds: %w", domain.ErrInsufficientAvailable)
 		}},
+		{RejectAccountNotActive, func(_ *testing.T, _ orderSpec) error {
+			return domain.ErrAccountNotActive
+		}},
 		{RejectInsufficientLiquidity, edited(fixture, func(s *orderSpec) {
 			s.tif, s.quantity = domain.TimeInForceFOK, 2000
 		})},

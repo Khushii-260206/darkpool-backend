@@ -47,6 +47,7 @@ const (
 	RejectNotionalTooLarge          RejectCode = "NOTIONAL_TOO_LARGE"
 	RejectInvalidAmend              RejectCode = "INVALID_AMEND"
 	RejectInsufficientFunds         RejectCode = "INSUFFICIENT_FUNDS"
+	RejectAccountNotActive          RejectCode = "ACCOUNT_NOT_ACTIVE"
 )
 
 var rejectRules = []struct {
@@ -98,6 +99,11 @@ var rejectRules = []struct {
 	{ErrInsufficientLiquidity, RejectInsufficientLiquidity},
 	{ErrSelfTrade, RejectSelfTrade},
 	{domain.ErrInsufficientAvailable, RejectInsufficientFunds},
+	{domain.ErrAccountNotActive, RejectAccountNotActive},
+	{domain.ErrAccountMismatch, RejectInvalidAccount},
+	{domain.ErrAlreadyReserved, RejectDuplicateOrder},
+	{domain.ErrReservationOverflow, RejectNotionalTooLarge},
+	{domain.ErrInvalidOrderStatus, RejectInvalidOrderStatus},
 	{ErrOrderNotOpen, RejectOrderNotFound},
 	{domain.ErrOrderNotAmendable, RejectInvalidAmend},
 	{domain.ErrAmendQuantityNotAboveFilled, RejectInvalidAmend},

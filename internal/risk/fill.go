@@ -138,7 +138,7 @@ func (r *Reserver) store(reservation Reservation) {
 	r.reservations[reservation.OrderID] = reservation
 }
 
-func (r *Reserver) Resize(order orderbook.OrderSnapshot) error {
+func (r *Reserver) Resize(owner domain.Account, order orderbook.OrderSnapshot) error {
 	if r == nil {
 		return ErrNilReserver
 	}
@@ -157,7 +157,10 @@ func (r *Reserver) Resize(order orderbook.OrderSnapshot) error {
 		}
 		return ErrNoReservation
 	}
-	if order.AccountID != current.AccountID {
+	if !owner.IsValid() {
+		return ErrInvalidAccount
+	}
+	if owner.ID() != current.AccountID || order.AccountID != current.AccountID {
 		return ErrAccountMismatch
 	}
 	if order.Symbol != current.Symbol || order.Side != current.Side {
@@ -174,6 +177,10 @@ func (r *Reserver) Resize(order orderbook.OrderSnapshot) error {
 		return err
 	}
 	next.Amount = amount
+	shrinks := next.Remaining <= current.Remaining && next.Price == current.Price
+	if !shrinks && owner.Status() != domain.AccountStatusActive {
+		return ErrAccountNotActive
+	}
 	if err := r.adjustHold(current, amount); err != nil {
 		return err
 	}

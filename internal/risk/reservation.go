@@ -16,15 +16,15 @@ var (
 	ErrNilBalances         = errors.New("risk balances are nil")
 	ErrNilReserver         = errors.New("reserver is nil")
 	ErrInvalidMaxFee       = errors.New("max fee must not exceed 100 percent")
-	ErrInvalidAccount      = errors.New("account is invalid")
-	ErrAccountNotActive    = errors.New("account is not active")
-	ErrAccountMismatch     = errors.New("order belongs to another account")
+	ErrInvalidAccount      = domain.ErrInvalidOrderAccount
+	ErrAccountNotActive    = domain.ErrAccountNotActive
+	ErrAccountMismatch     = domain.ErrAccountMismatch
 	ErrNilOrder            = errors.New("order is nil")
-	ErrNotNewOrder         = errors.New("only a new order can be reserved")
+	ErrNotNewOrder         = fmt.Errorf("%w: only a new order can be reserved", domain.ErrInvalidOrderStatus)
 	ErrNotBuyOrder         = errors.New("order is not a buy")
 	ErrNotSellOrder        = errors.New("order is not a sell")
-	ErrAlreadyReserved     = errors.New("order already has a reservation")
-	ErrReservationOverflow = errors.New("reservation exceeds the supported integer range")
+	ErrAlreadyReserved     = domain.ErrAlreadyReserved
+	ErrReservationOverflow = domain.ErrReservationOverflow
 )
 
 type Reservation struct {
