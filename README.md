@@ -17,6 +17,7 @@ The project is under active development. Not every planned capability is impleme
 - In-memory deposits and withdrawals, idempotent by external reference.
 - Fund reservation for limit buy orders, including the maximum fee, and for sell orders. Market buys need a max price.
 - Release of reserved funds for canceled, expired and rejected orders.
+- Reservation updates for fills, price improvement and resized orders.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.

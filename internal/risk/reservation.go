@@ -30,6 +30,10 @@ var (
 type Reservation struct {
 	OrderID   domain.OrderID
 	AccountID domain.AccountID
+	Symbol    domain.Symbol
+	Side      domain.OrderSide
+	Price     domain.Price
+	Remaining int64
 	Amount    domain.Amount
 }
 
@@ -37,6 +41,7 @@ type Reserver struct {
 	balances     *account.Balances
 	maxFeeBPS    uint32
 	reservations map[domain.OrderID]Reservation
+	lastTradeID  domain.TradeID
 }
 
 func NewReserver(balances *account.Balances, maxFeeBPS uint32) (*Reserver, error) {
@@ -78,15 +83,7 @@ func (r *Reserver) ReserveBuy(owner domain.Account, order *domain.Order) (Reserv
 	if !hasPrice {
 		return Reservation{}, domain.ErrMaxPriceRequired
 	}
-	notional, err := domain.QuoteNotional(price, order.Quantity())
-	if err != nil {
-		return Reservation{}, fmt.Errorf("price buy order: %w", err)
-	}
-	required, err := withMaxFee(notional, r.maxFeeBPS)
-	if err != nil {
-		return Reservation{}, err
-	}
-	return r.reserve(order, required)
+	return r.reserve(order, price)
 }
 
 func (r *Reserver) ReserveSell(owner domain.Account, order *domain.Order) (Reservation, error) {
@@ -99,11 +96,8 @@ func (r *Reserver) ReserveSell(owner domain.Account, order *domain.Order) (Reser
 	if order.Side() != domain.OrderSideSell {
 		return Reservation{}, ErrNotSellOrder
 	}
-	required, err := domain.NewAmount(order.Symbol().BaseAsset(), order.Quantity().Units())
-	if err != nil {
-		return Reservation{}, fmt.Errorf("size sell order: %w", err)
-	}
-	return r.reserve(order, required)
+	price, _ := order.Price()
+	return r.reserve(order, price)
 }
 
 func (r *Reserver) check(owner domain.Account, order *domain.Order) error {
@@ -128,13 +122,52 @@ func (r *Reserver) check(owner domain.Account, order *domain.Order) error {
 	return nil
 }
 
-func (r *Reserver) reserve(order *domain.Order, amount domain.Amount) (Reservation, error) {
+func (r *Reserver) reserve(order *domain.Order, price domain.Price) (Reservation, error) {
+	amount, err := r.required(order.Symbol(), order.Side(), price, order.Quantity().Units())
+	if err != nil {
+		return Reservation{}, err
+	}
 	if _, err := r.balances.Hold(order.AccountID(), amount); err != nil {
 		return Reservation{}, fmt.Errorf("reserve funds: %w", err)
 	}
-	reservation := Reservation{OrderID: order.ID(), AccountID: order.AccountID(), Amount: amount}
+	reservation := Reservation{
+		OrderID:   order.ID(),
+		AccountID: order.AccountID(),
+		Symbol:    order.Symbol(),
+		Side:      order.Side(),
+		Price:     price,
+		Remaining: order.Quantity().Units(),
+		Amount:    amount,
+	}
 	r.reservations[order.ID()] = reservation
 	return reservation, nil
+}
+
+func (r *Reserver) required(
+	symbol domain.Symbol,
+	side domain.OrderSide,
+	price domain.Price,
+	units int64,
+) (domain.Amount, error) {
+	if units == 0 {
+		asset := symbol.QuoteAsset()
+		if side == domain.OrderSideSell {
+			asset = symbol.BaseAsset()
+		}
+		return domain.NewAmount(asset, 0)
+	}
+	if side == domain.OrderSideSell {
+		return domain.NewAmount(symbol.BaseAsset(), units)
+	}
+	quantity, err := domain.NewQuantity(symbol, units)
+	if err != nil {
+		return domain.Amount{}, fmt.Errorf("size buy order: %w", err)
+	}
+	notional, err := domain.QuoteNotional(price, quantity)
+	if err != nil {
+		return domain.Amount{}, fmt.Errorf("price buy order: %w", err)
+	}
+	return withMaxFee(notional, r.maxFeeBPS)
 }
 
 func withMaxFee(notional domain.Amount, maxFeeBPS uint32) (domain.Amount, error) {
