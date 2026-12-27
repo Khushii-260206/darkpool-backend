@@ -92,6 +92,26 @@ func (b *Balances) Hold(id domain.AccountID, amount domain.Amount) (domain.Balan
 	return next, nil
 }
 
+func (b *Balances) Release(id domain.AccountID, amount domain.Amount) (domain.Balance, error) {
+	if b == nil {
+		return domain.Balance{}, ErrNilBalances
+	}
+	if !amount.IsValid() || amount.Units() == 0 {
+		return domain.Balance{}, ErrInvalidAmount
+	}
+	key := balanceKey{id, amount.Asset().Code()}
+	balance, exists := b.balances[key]
+	if !exists {
+		return domain.Balance{}, domain.ErrInsufficientHeld
+	}
+	next, err := balance.Release(amount)
+	if err != nil {
+		return balance, err
+	}
+	b.balances[key] = next
+	return next, nil
+}
+
 func (b *Balances) Deposit(transfer Transfer) (TransferResult, error) {
 	return b.apply(transferDeposit, transfer)
 }
