@@ -105,7 +105,7 @@ func TestScenarioLargestTradeIDAndSequence(t *testing.T) {
 	processMatchingOrder(t, engine, newMatchingTestOrder(t, symbol, 1, domain.OrderSideSell, domain.OrderTypeLimit, 100, 1))
 	execution := newMatchingTestExecution()
 	execution.FirstTradeID, execution.Sequence = math.MaxInt64, math.MaxInt64
-	execution.TakerFee, execution.MakerFee = math.MaxInt64, math.MaxInt64
+	execution.TakerFeeBPS, execution.MakerFeeBPS = domain.MaxFeeBPS, domain.MaxFeeBPS
 	trades, err := engine.Process(newMatchingTestOrder(t, symbol, 2, domain.OrderSideBuy, domain.OrderTypeLimit, 100, 1), execution)
 	if err != nil || len(trades) != 1 || trades[0].ID() != math.MaxInt64 || trades[0].Sequence() != math.MaxInt64 {
 		t.Fatalf("trades = %+v, error = %v", trades, err)

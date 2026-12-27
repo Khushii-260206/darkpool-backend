@@ -74,8 +74,8 @@ func (s *Sequencer) Amend(
 	target Amender,
 	amendment matching.Amendment,
 	executedAt time.Time,
-	takerFee int64,
-	makerFee int64,
+	takerFeeBPS int64,
+	makerFeeBPS int64,
 	referencePrice *domain.Price,
 ) (matching.AmendResult, int64, error) {
 	if s == nil {
@@ -88,7 +88,7 @@ func (s *Sequencer) Amend(
 		return matching.AmendResult{}, 0, ErrInvalidExecutedAt
 	}
 	var result matching.AmendResult
-	sequence, trades, err := s.execute(executedAt, takerFee, makerFee, referencePrice,
+	sequence, trades, err := s.execute(executedAt, takerFeeBPS, makerFeeBPS, referencePrice,
 		func(execution matching.ExecutionMetadata) ([]domain.Trade, error) {
 			var err error
 			result, err = target.Amend(ctx, amendment, execution)

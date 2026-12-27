@@ -67,8 +67,8 @@ func (s *Sequencer) Execute(
 	exec Executor,
 	incoming *domain.Order,
 	executedAt time.Time,
-	takerFee int64,
-	makerFee int64,
+	takerFeeBPS int64,
+	makerFeeBPS int64,
 ) ([]domain.Trade, error) {
 	if incoming != nil &&
 		incoming.Type() == domain.OrderTypeLimit &&
@@ -76,7 +76,7 @@ func (s *Sequencer) Execute(
 		return nil, ErrReferencePriceRequired
 	}
 
-	return s.ExecuteWithReferencePrice(ctx, exec, incoming, executedAt, takerFee, makerFee, nil)
+	return s.ExecuteWithReferencePrice(ctx, exec, incoming, executedAt, takerFeeBPS, makerFeeBPS, nil)
 }
 
 func (s *Sequencer) ExecuteWithReferencePrice(
@@ -84,8 +84,8 @@ func (s *Sequencer) ExecuteWithReferencePrice(
 	exec Executor,
 	incoming *domain.Order,
 	executedAt time.Time,
-	takerFee int64,
-	makerFee int64,
+	takerFeeBPS int64,
+	makerFeeBPS int64,
 	referencePrice *domain.Price,
 ) ([]domain.Trade, error) {
 	if s == nil {
@@ -98,7 +98,7 @@ func (s *Sequencer) ExecuteWithReferencePrice(
 		return nil, ErrInvalidExecutedAt
 	}
 
-	_, trades, err := s.execute(executedAt, takerFee, makerFee, referencePrice,
+	_, trades, err := s.execute(executedAt, takerFeeBPS, makerFeeBPS, referencePrice,
 		func(execution matching.ExecutionMetadata) ([]domain.Trade, error) {
 			return exec.Submit(ctx, incoming, execution)
 		})
@@ -118,8 +118,8 @@ func (s *Sequencer) ExecuteDetailed(
 	exec DetailedExecutor,
 	incoming *domain.Order,
 	executedAt time.Time,
-	takerFee int64,
-	makerFee int64,
+	takerFeeBPS int64,
+	makerFeeBPS int64,
 	referencePrice *domain.Price,
 ) (matching.ProcessResult, int64, error) {
 	if s == nil {
@@ -133,7 +133,7 @@ func (s *Sequencer) ExecuteDetailed(
 	}
 
 	var result matching.ProcessResult
-	sequence, trades, err := s.execute(executedAt, takerFee, makerFee, referencePrice,
+	sequence, trades, err := s.execute(executedAt, takerFeeBPS, makerFeeBPS, referencePrice,
 		func(execution matching.ExecutionMetadata) ([]domain.Trade, error) {
 			var err error
 			result, err = exec.SubmitDetailed(ctx, incoming, execution)
@@ -145,8 +145,8 @@ func (s *Sequencer) ExecuteDetailed(
 
 func (s *Sequencer) execute(
 	executedAt time.Time,
-	takerFee int64,
-	makerFee int64,
+	takerFeeBPS int64,
+	makerFeeBPS int64,
 	referencePrice *domain.Price,
 	run func(matching.ExecutionMetadata) ([]domain.Trade, error),
 ) (int64, []domain.Trade, error) {
@@ -171,8 +171,8 @@ func (s *Sequencer) execute(
 		FirstTradeID:   domain.TradeID(firstTradeID),
 		Sequence:       seq,
 		ExecutedAt:     executedAt,
-		TakerFee:       takerFee,
-		MakerFee:       makerFee,
+		TakerFeeBPS:    takerFeeBPS,
+		MakerFeeBPS:    makerFeeBPS,
 		ReferencePrice: referencePrice,
 	})
 

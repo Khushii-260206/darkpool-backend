@@ -100,7 +100,7 @@ func TestExecuteAssignsSequenceAndFirstTradeID(t *testing.T) {
 		t.Errorf("metadata = seq %d first trade %d, want 42 and 100",
 			exec.last.Sequence, exec.last.FirstTradeID)
 	}
-	if exec.last.TakerFee != 3 || exec.last.MakerFee != 4 || !exec.last.ExecutedAt.Equal(testTime) {
+	if exec.last.TakerFeeBPS != 3 || exec.last.MakerFeeBPS != 4 || !exec.last.ExecutedAt.Equal(testTime) {
 		t.Errorf("fees or timestamp not forwarded: %+v", exec.last)
 	}
 	if seq.LastSequence() != 42 || seq.LastTradeID() != 99 {

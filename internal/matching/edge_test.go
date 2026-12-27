@@ -79,10 +79,12 @@ func TestInvalidExecutionMetadata(t *testing.T) {
 	_, book, _, _ := newMatchingTestSetup(t)
 	engine := newMatchingTestEngine(t, book)
 	for name, change := range map[string]func(*ExecutionMetadata){
-		"trade ID":  func(m *ExecutionMetadata) { m.FirstTradeID = 0 },
-		"timestamp": func(m *ExecutionMetadata) { m.ExecutedAt = time.Time{} },
-		"taker fee": func(m *ExecutionMetadata) { m.TakerFee = -1 },
-		"maker fee": func(m *ExecutionMetadata) { m.MakerFee = -1 },
+		"trade ID":       func(m *ExecutionMetadata) { m.FirstTradeID = 0 },
+		"timestamp":      func(m *ExecutionMetadata) { m.ExecutedAt = time.Time{} },
+		"taker fee":      func(m *ExecutionMetadata) { m.TakerFeeBPS = -1 },
+		"maker fee":      func(m *ExecutionMetadata) { m.MakerFeeBPS = -1 },
+		"taker over max": func(m *ExecutionMetadata) { m.TakerFeeBPS = 10_001 },
+		"maker over max": func(m *ExecutionMetadata) { m.MakerFeeBPS = 10_001 },
 	} {
 		execution := newMatchingTestExecution()
 		change(&execution)

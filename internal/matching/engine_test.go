@@ -110,8 +110,8 @@ func newMatchingTestExecution() ExecutionMetadata {
 		FirstTradeID: domain.TradeID(tradeID),
 		Sequence:     sequence,
 		ExecutedAt:   matchingTestTime,
-		TakerFee:     0,
-		MakerFee:     0,
+		TakerFeeBPS:  0,
+		MakerFeeBPS:  0,
 	}
 }
 
@@ -927,7 +927,7 @@ func TestEngineRejectsNegativeFees(t *testing.T) {
 		1000,
 	)
 	execution := newMatchingTestExecution()
-	execution.TakerFee = -1
+	execution.TakerFeeBPS = -1
 	_, err := engine.Process(order, execution)
 	if !errors.Is(err, ErrInvalidExecution) {
 		t.Errorf("Process() error = %v, want invalid execution", err)

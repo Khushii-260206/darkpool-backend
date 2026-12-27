@@ -35,8 +35,8 @@ type ExecutionMetadata struct {
 	FirstTradeID   domain.TradeID
 	Sequence       int64
 	ExecutedAt     time.Time
-	TakerFee       int64
-	MakerFee       int64
+	TakerFeeBPS    int64
+	MakerFeeBPS    int64
 	ReferencePrice *domain.Price
 }
 
@@ -241,7 +241,11 @@ func (e *Engine) prepareMatchingPlan(
 		if err != nil {
 			return false, err
 		}
-		trade, err := domain.NewTrade(tradeID, taker.Symbol(), maker.ID, maker.AccountID, taker.ID(), taker.AccountID(), taker.Side(), maker.Price, fillQuantity, execution.TakerFee, execution.MakerFee, execution.Sequence, tradeIndex, execution.ExecutedAt)
+		takerFee, makerFee, err := tradeFees(maker.Price, fillQuantity, execution)
+		if err != nil {
+			return false, fmt.Errorf("calculate trade fees: %w", err)
+		}
+		trade, err := domain.NewTrade(tradeID, taker.Symbol(), maker.ID, maker.AccountID, taker.ID(), taker.AccountID(), taker.Side(), maker.Price, fillQuantity, takerFee, makerFee, execution.Sequence, tradeIndex, execution.ExecutedAt)
 		if err != nil {
 			return false, fmt.Errorf("create trade: %w", err)
 		}
@@ -303,10 +307,32 @@ func validateExecutionMetadata(metadata ExecutionMetadata) error {
 	if metadata.ExecutedAt.IsZero() {
 		return fmt.Errorf("%w: execution timestamp is required", ErrInvalidExecution)
 	}
-	if metadata.TakerFee < 0 || metadata.MakerFee < 0 {
-		return fmt.Errorf("%w: fees cannot be negative", ErrInvalidExecution)
+	for _, bps := range []int64{metadata.TakerFeeBPS, metadata.MakerFeeBPS} {
+		if bps < 0 || bps > domain.MaxFeeBPS {
+			return fmt.Errorf("%w: %w", ErrInvalidExecution, domain.ErrInvalidFeeRate)
+		}
 	}
 	return nil
+}
+
+func tradeFees(
+	price domain.Price,
+	quantity domain.Quantity,
+	execution ExecutionMetadata,
+) (int64, int64, error) {
+	notional, err := domain.QuoteNotional(price, quantity)
+	if err != nil {
+		return 0, 0, err
+	}
+	taker, err := domain.Fee(notional, execution.TakerFeeBPS)
+	if err != nil {
+		return 0, 0, err
+	}
+	maker, err := domain.Fee(notional, execution.MakerFeeBPS)
+	if err != nil {
+		return 0, 0, err
+	}
+	return taker.Units(), maker.Units(), nil
 }
 
 func nextTradeID(

@@ -18,6 +18,7 @@ The project is under active development. Not every planned capability is impleme
 - Fund reservation for limit buy orders, including the maximum fee, and for sell orders. Market buys need a max price.
 - Release of reserved funds for canceled, expired and rejected orders.
 - Reservation updates for fills, price improvement and resized orders.
+- Per-trade maker and taker fees in basis points.
 - Immutable double-entry ledger transactions that must balance to zero per asset.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
@@ -171,6 +172,7 @@ Architecture decisions are documented separately to preserve their context, rati
 | [ADR-0005: Amend](docs/decisions/ADR-0005-amend.md) | Defines when an amended order keeps its queue priority |
 | [ADR-0006: Market Buy Reservation](docs/decisions/ADR-0006-market-buy-reservation.md) | Defines the max price a market buy reserves against |
 | [ADR-0007: Ledger Entries](docs/decisions/ADR-0007-ledger-entries.md) | Defines entry types and which entries may repeat |
+| [ADR-0008: Trading Fees](docs/decisions/ADR-0008-trading-fees.md) | Defines fee rates, rounding and the fee asset |
 
 The [ADR template](docs/decisions/ADR_TEMPLATE.md) is used for future decisions.
 

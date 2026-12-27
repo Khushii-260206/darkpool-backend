@@ -3,7 +3,6 @@ package risk
 import (
 	"errors"
 	"fmt"
-	"math/bits"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/orderbook"
@@ -104,9 +103,18 @@ func (r *Reserver) planFill(
 		if err != nil {
 			return fillPlan{}, fmt.Errorf("price fill: %w", err)
 		}
-		high, low := bits.Mul64(uint64(notional.Units()), uint64(r.maxFeeBPS))
-		fee, _ := bits.Div64(high, low, basisPoints)
-		owed = notional.Units() + int64(fee)
+		allowance, err := domain.Fee(notional, int64(r.maxFeeBPS))
+		if err != nil {
+			return fillPlan{}, fmt.Errorf("fee allowance: %w", err)
+		}
+		fee := trade.MakerFee()
+		if trade.TakerSide() == domain.OrderSideBuy {
+			fee = trade.TakerFee()
+		}
+		if fee > allowance.Units() {
+			return fillPlan{}, ErrFillExceedsReserved
+		}
+		owed = notional.Units() + allowance.Units()
 	}
 	amount, err := domain.NewAmount(current.Amount.Asset(), owed)
 	if err != nil {
