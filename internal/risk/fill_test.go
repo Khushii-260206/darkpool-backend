@@ -60,7 +60,7 @@ func TestBuyerIsRefundedPriceImprovement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settlement.Buyer.Amount.Units() != 363 || settlement.Buyer.Released.Units() != 41 {
+	if settlement.Buyer.Amount.Units() != 360 || settlement.Buyer.Released.Units() != 44 {
 		t.Errorf("buyer = %+v", settlement.Buyer)
 	}
 	if settlement.Seller.Amount.Units() != 4 || settlement.Seller.Released.Units() != 0 {
@@ -73,12 +73,12 @@ func TestBuyerIsRefundedPriceImprovement(t *testing.T) {
 	if _, exists := f.reserver.Reservation(1); exists {
 		t.Error("filled sell order kept its reservation")
 	}
-	f.assertFunds(t, 9_031, 606+363)
+	f.assertFunds(t, 9_034, 606+360)
 
 	if _, err := f.reserver.ApplyTrade(trades[0]); !errors.Is(err, ErrTradeAlreadyApplied) {
 		t.Errorf("repeat error = %v", err)
 	}
-	f.assertFunds(t, 9_031, 606+363)
+	f.assertFunds(t, 9_034, 606+360)
 }
 
 func TestResize(t *testing.T) {

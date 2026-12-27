@@ -114,7 +114,7 @@ func (r *Reserver) planFill(
 		if fee > allowance.Units() {
 			return fillPlan{}, ErrFillExceedsReserved
 		}
-		owed = notional.Units() + allowance.Units()
+		owed = notional.Units() + fee
 	}
 	amount, err := domain.NewAmount(current.Amount.Asset(), owed)
 	if err != nil {

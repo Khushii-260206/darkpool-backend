@@ -20,6 +20,7 @@ The project is under active development. Not every planned capability is impleme
 - Reservation updates for fills, price improvement and resized orders.
 - Per-trade maker and taker fees in basis points.
 - Immutable double-entry ledger transactions that must balance to zero per asset.
+- Trade settlement postings with separate fee entries.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
