@@ -39,7 +39,9 @@ SELECT pg_temp.expect_error('UPDATE ledger_transactions SET seq = 2 WHERE id = 1
 SELECT pg_temp.expect_error('DELETE FROM ledger_transactions WHERE id = 1', '23001');
 SELECT pg_temp.expect_error('TRUNCATE ledger_entries', '23001');
 SELECT pg_temp.expect_error('TRUNCATE ledger_transactions CASCADE', '23001');
-SELECT pg_temp.expect_error('INSERT INTO ledger_entries (tx_id, account_id, asset_id, delta) VALUES (1, 1, 2, 5)', '23514');
+SELECT pg_temp.expect_error('INSERT INTO ledger_entries (tx_id, account_id, asset_id, delta, entry_type) VALUES (1, 1, 2, 5, ''fee'')', '23514');
+SELECT pg_temp.expect_error('INSERT INTO ledger_entries (tx_id, account_id, asset_id, delta) VALUES (1, 1, 2, 5)', '23505');
+SELECT pg_temp.expect_error('INSERT INTO ledger_entries (tx_id, account_id, asset_id, delta, entry_type) VALUES (1, 1, 2, 5, ''other'')', '23514');
 SELECT pg_temp.expect_error('INSERT INTO ledger_transactions (id, kind, external_ref, seq, ts) VALUES (2, ''deposit'', ''check-2'', 2, NOW())', '23514');
 SELECT pg_temp.expect_error('INSERT INTO balances (account_id, asset_id) VALUES (2, 2)', 'P0001');
 SELECT pg_temp.expect_error('UPDATE balances SET available = -1', '23514');

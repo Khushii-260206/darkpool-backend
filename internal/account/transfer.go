@@ -3,17 +3,15 @@ package account
 import (
 	"errors"
 	"fmt"
-	"strings"
-	"unicode/utf8"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
 )
 
-const MaxExternalRefLength = 128
+const MaxExternalRefLength = domain.MaxExternalRefLength
 
 var (
 	ErrNilBalances         = errors.New("balances are nil")
-	ErrInvalidExternalRef  = errors.New("external ref is empty, too long or has invalid characters")
+	ErrInvalidExternalRef  = domain.ErrInvalidExternalRef
 	ErrExternalRefConflict = errors.New("external ref was already used for a different transfer")
 	ErrInvalidAccount      = errors.New("account is invalid")
 	ErrInvalidAmount       = errors.New("transfer amount must be greater than zero")
@@ -124,7 +122,7 @@ func (b *Balances) apply(kind transferKind, transfer Transfer) (TransferResult, 
 	if b == nil {
 		return TransferResult{}, ErrNilBalances
 	}
-	ref, err := normalizeExternalRef(transfer.ExternalRef)
+	ref, err := domain.NormalizeExternalRef(transfer.ExternalRef)
 	if err != nil {
 		return TransferResult{}, err
 	}
@@ -176,15 +174,4 @@ func checkStatus(kind transferKind, status domain.AccountStatus) error {
 		return ErrAccountSuspended
 	}
 	return nil
-}
-
-func normalizeExternalRef(ref string) (string, error) {
-	ref = strings.TrimSpace(ref)
-	if ref == "" ||
-		!utf8.ValidString(ref) ||
-		strings.ContainsRune(ref, 0) ||
-		utf8.RuneCountInString(ref) > MaxExternalRefLength {
-		return "", ErrInvalidExternalRef
-	}
-	return ref, nil
 }

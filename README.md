@@ -18,6 +18,7 @@ The project is under active development. Not every planned capability is impleme
 - Fund reservation for limit buy orders, including the maximum fee, and for sell orders. Market buys need a max price.
 - Release of reserved funds for canceled, expired and rejected orders.
 - Reservation updates for fills, price improvement and resized orders.
+- Immutable double-entry ledger transactions and entries.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
@@ -61,6 +62,7 @@ The project is under active development. Not every planned capability is impleme
 ├── internal/
 │   ├── account/        # Balances, deposits and withdrawals
 │   ├── domain/         # Core financial domain types
+│   ├── ledger/         # Double-entry model
 │   ├── matching/       # Matching engine and worker
 │   ├── orderbook/      # Order book and price levels
 │   ├── risk/           # Pre-trade fund reservation
@@ -168,6 +170,7 @@ Architecture decisions are documented separately to preserve their context, rati
 | [ADR-0004: Cancel and Symbol Status](docs/decisions/ADR-0004-cancel-and-symbol-status.md) | Defines sequenced cancel, halt and resume |
 | [ADR-0005: Amend](docs/decisions/ADR-0005-amend.md) | Defines when an amended order keeps its queue priority |
 | [ADR-0006: Market Buy Reservation](docs/decisions/ADR-0006-market-buy-reservation.md) | Defines the max price a market buy reserves against |
+| [ADR-0007: Ledger Entries](docs/decisions/ADR-0007-ledger-entries.md) | Defines entry types and which entries may repeat |
 
 The [ADR template](docs/decisions/ADR_TEMPLATE.md) is used for future decisions.
 
