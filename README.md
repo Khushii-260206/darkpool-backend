@@ -18,7 +18,7 @@ The project is under active development. Not every planned capability is impleme
 - Fund reservation for limit buy orders, including the maximum fee, and for sell orders. Market buys need a max price.
 - Release of reserved funds for canceled, expired and rejected orders.
 - Reservation updates for fills, price improvement and resized orders.
-- Immutable double-entry ledger transactions and entries.
+- Immutable double-entry ledger transactions that must balance to zero per asset.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.

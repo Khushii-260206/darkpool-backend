@@ -87,7 +87,8 @@ func TestTransactionIsImmutable(t *testing.T) {
 }
 
 func TestTransferTransactions(t *testing.T) {
-	entries := []Entry{newEntry(t, 1, newAsset(t, "USD"), EntryPrincipal, 5)}
+	usd := newAsset(t, "USD")
+	entries := []Entry{newEntry(t, 1, usd, EntryPrincipal, 5), newEntry(t, 2, usd, EntryPrincipal, -5)}
 	builders := map[TransactionKind]func(string, int64, time.Time, []Entry) (Transaction, error){
 		TransactionDeposit:    NewDepositTransaction,
 		TransactionWithdrawal: NewWithdrawalTransaction,

@@ -3,6 +3,7 @@ package ledger
 import (
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"time"
 
@@ -15,6 +16,8 @@ var (
 	ErrInvalidTradeID  = errors.New("transaction trade ID is invalid")
 	ErrInvalidSequence = errors.New("transaction sequence must be positive")
 	ErrInvalidTime     = errors.New("transaction time is required")
+	ErrUnbalanced      = errors.New("transaction entries do not sum to zero per asset")
+	ErrMixedAsset      = errors.New("transaction uses two definitions of one asset")
 )
 
 type TransactionKind uint8
@@ -97,10 +100,38 @@ func newTransaction(transaction Transaction, entries []Entry) (Transaction, erro
 		}
 		seen[id] = true
 	}
+	if err := checkBalanced(entries); err != nil {
+		return Transaction{}, err
+	}
 
 	transaction.at = transaction.at.UTC()
 	transaction.entries = slices.Clone(entries)
 	return transaction, nil
+}
+
+func checkBalanced(entries []Entry) error {
+	type total struct {
+		asset domain.Asset
+		sum   *big.Int
+	}
+	totals := make(map[string]total, 2)
+	for i, entry := range entries {
+		current, exists := totals[entry.asset.Code()]
+		if !exists {
+			current = total{asset: entry.asset, sum: new(big.Int)}
+			totals[entry.asset.Code()] = current
+		}
+		if current.asset != entry.asset {
+			return fmt.Errorf("entry %d: %w", i, ErrMixedAsset)
+		}
+		current.sum.Add(current.sum, big.NewInt(entry.delta))
+	}
+	for _, entry := range entries {
+		if sum := totals[entry.asset.Code()].sum; sum.Sign() != 0 {
+			return fmt.Errorf("%w: %s is off by %s", ErrUnbalanced, entry.asset.Code(), sum)
+		}
+	}
+	return nil
 }
 
 func (t Transaction) Kind() TransactionKind {
