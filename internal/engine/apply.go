@@ -23,6 +23,10 @@ type Stamp struct {
 	FirstTradeID domain.TradeID
 }
 
+func (s Stamp) orderID() domain.OrderID {
+	return domain.OrderID(s.Sequence)
+}
+
 func (s Stamp) execution(takerBPS, makerBPS int64) matching.ExecutionMetadata {
 	return matching.ExecutionMetadata{
 		FirstTradeID: s.FirstTradeID, Sequence: s.Sequence, ExecutedAt: s.At,
@@ -34,17 +38,15 @@ func (e *Engine) Apply(command Command, stamp Stamp) ([]Event, error) {
 	if err := command.Validate(); err != nil {
 		return nil, err
 	}
-	if stamp.Sequence <= 0 || stamp.At.IsZero() || !stamp.FirstTradeID.IsValid() {
-		return nil, ErrInvalidStamp
+	before, err := e.begin(stamp)
+	if err != nil {
+		return nil, err
 	}
-
-	before := e.lastEventSequence()
 	rejected := Rejected{Command: command.Type}
-	var err error
 	switch command.Type {
 	case CommandPlaceOrder:
 		p := command.PlaceOrder
-		rejected.OrderID, rejected.AccountID, rejected.Symbol = p.OrderID, p.AccountID, p.Symbol
+		rejected.OrderID, rejected.AccountID, rejected.Symbol = stamp.orderID(), p.AccountID, p.Symbol
 		err = e.applyPlaceOrder(*p, stamp)
 	case CommandCancel:
 		p := command.Cancel
@@ -90,13 +92,30 @@ func (e *Engine) Apply(command Command, stamp Stamp) ([]Event, error) {
 	}
 	events := e.events
 	e.events = nil
+	e.current = Stamp{}
+	for _, event := range events {
+		if event.Trade != nil {
+			e.lastTradeID = event.Trade.TradeID
+		}
+	}
 	return events, err
 }
 
-func (e *Engine) lastEventSequence() int64 {
+func (e *Engine) begin(stamp Stamp) (int64, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.eventSequence
+	if stamp.At.IsZero() || stamp.Sequence != e.lastSequence+1 || stamp.FirstTradeID != e.lastTradeID+1 {
+		return 0, fmt.Errorf("%w: want sequence %d and first trade ID %d, got %d and %d",
+			ErrInvalidStamp, e.lastSequence+1, e.lastTradeID+1, stamp.Sequence, stamp.FirstTradeID)
+	}
+	e.lastSequence, e.current = stamp.Sequence, stamp
+	return e.eventSequence, nil
+}
+
+func (e *Engine) nextStamp(at time.Time) Stamp {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return Stamp{Sequence: e.lastSequence + 1, At: at.UTC().Round(0), FirstTradeID: e.lastTradeID + 1}
 }
 
 func (e *Engine) symbol(code string) (domain.Symbol, error) {
@@ -144,7 +163,7 @@ func (e *Engine) applyPlaceOrder(p PlaceOrder, stamp Stamp) error {
 	if err != nil {
 		return err
 	}
-	order, err := domain.NewOrder(p.OrderID, p.ClientOrderID, p.AccountID, symbol, side, orderType,
+	order, err := domain.NewOrder(stamp.orderID(), p.ClientOrderID, p.AccountID, symbol, side, orderType,
 		timeInForce, price, quantity, p.PostOnly, stamp.Sequence, stamp.At)
 	if err != nil {
 		return err

@@ -35,14 +35,16 @@ const (
 )
 
 type Event struct {
-	Version        uint16          `json:"version"`
-	Sequence       int64           `json:"sequence"`
-	Type           EventType       `json:"type"`
-	Accepted       *Accepted       `json:"accepted,omitempty"`
-	Rejected       *Rejected       `json:"rejected,omitempty"`
-	Trade          *Trade          `json:"trade,omitempty"`
-	Canceled       *Canceled       `json:"canceled,omitempty"`
-	BalanceChanged *BalanceChanged `json:"balance_changed,omitempty"`
+	Version         uint16          `json:"version"`
+	Sequence        int64           `json:"sequence"`
+	CommandSequence int64           `json:"command_sequence,omitempty"`
+	Time            int64           `json:"time,omitempty"`
+	Type            EventType       `json:"type"`
+	Accepted        *Accepted       `json:"accepted,omitempty"`
+	Rejected        *Rejected       `json:"rejected,omitempty"`
+	Trade           *Trade          `json:"trade,omitempty"`
+	Canceled        *Canceled       `json:"canceled,omitempty"`
+	BalanceChanged  *BalanceChanged `json:"balance_changed,omitempty"`
 }
 
 type EventPayload interface {
@@ -125,6 +127,9 @@ func (e *Engine) emit(payloads ...EventPayload) {
 	for _, payload := range payloads {
 		e.eventSequence++
 		event := Event{Version: EventVersion, Sequence: e.eventSequence}
+		if !e.current.At.IsZero() {
+			event.CommandSequence, event.Time = e.current.Sequence, e.current.At.UnixNano()
+		}
 		payload.attach(&event)
 		e.events = append(e.events, event)
 	}

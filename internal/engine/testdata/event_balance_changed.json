@@ -1,1 +1,1 @@
-{"version":1,"sequence":9,"type":"balance_changed","balance_changed":{"account_id":2,"asset":"USD","available":9223372036854775807,"held":1}}
+{"version":1,"sequence":9,"command_sequence":4,"time":1798416000000000000,"type":"balance_changed","balance_changed":{"account_id":2,"asset":"USD","available":9223372036854775807,"held":1}}

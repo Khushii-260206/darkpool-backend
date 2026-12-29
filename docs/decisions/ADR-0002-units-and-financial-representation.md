@@ -125,7 +125,13 @@ Canonical database string values use lowercase snake_case, including:
 
 Explicit conversion functions map Go enum values to database strings and back. Numeric enum values must never be persisted as an implicit database contract.
 
-### 5. Trade ID ownership
+### 5. Order and trade ID ownership
+
+The sequencer stamps every command with a sequence number, a timestamp and the next trade ID before the engine applies it. The engine takes all three as input and never reads a clock or a random source. Sequence numbers start at 1 and have no gaps; a rejected command still uses one.
+
+An order's ID is the sequence number of the command that placed it, so clients do not choose order IDs and no ID is ever reused. Client order IDs remain the client's own reference.
+
+#### Trade IDs
 
 Trade ID allocation belongs to the command execution coordinator/sequencer, not PostgreSQL.
 

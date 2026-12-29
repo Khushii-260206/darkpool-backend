@@ -53,7 +53,6 @@ type Payload interface {
 }
 
 type PlaceOrder struct {
-	OrderID        domain.OrderID   `json:"order_id"`
 	ClientOrderID  string           `json:"client_order_id"`
 	AccountID      domain.AccountID `json:"account_id"`
 	Symbol         string           `json:"symbol"`
@@ -206,7 +205,7 @@ func (p *PlaceOrder) validate() error {
 	_, typeErr := domain.ParseOrderType(p.OrderType)
 	_, tifErr := domain.ParseTimeInForce(p.TimeInForce)
 	return errors.Join(
-		checkOrder(p.OrderID, p.AccountID),
+		positive("account ID", p.AccountID),
 		required("client order ID", p.ClientOrderID),
 		required("symbol", p.Symbol),
 		sideErr, typeErr, tifErr,

@@ -13,7 +13,7 @@ import (
 func samplePayloads() map[CommandType]Payload {
 	return map[CommandType]Payload{
 		CommandPlaceOrder: &PlaceOrder{
-			OrderID: math.MaxInt64, ClientOrderID: "c-1", AccountID: 2, Symbol: "BTC-USD",
+			ClientOrderID: "c-1", AccountID: 2, Symbol: "BTC-USD",
 			Side: "buy", OrderType: "market", TimeInForce: "ioc", MaxPrice: 110, Quantity: 5,
 			TakerFeeBPS: 10, MakerFeeBPS: 5, ReferencePrice: 100,
 		},
@@ -120,8 +120,8 @@ func TestMalformedPayloadsAreRejected(t *testing.T) {
 		"empty withdraw":    &Withdraw{},
 		"empty symbol":      &AddSymbol{},
 		"empty status":      &SetSymbolStatus{},
-		"negative price":    &PlaceOrder{OrderID: 1, ClientOrderID: "c", AccountID: 1, Symbol: "A-B", Side: "buy", OrderType: "limit", TimeInForce: "gtc", Price: -1, Quantity: 1},
-		"unknown side":      &PlaceOrder{OrderID: 1, ClientOrderID: "c", AccountID: 1, Symbol: "A-B", Side: "up", OrderType: "limit", TimeInForce: "gtc", Price: 1, Quantity: 1},
+		"negative price":    &PlaceOrder{ClientOrderID: "c", AccountID: 1, Symbol: "A-B", Side: "buy", OrderType: "limit", TimeInForce: "gtc", Price: -1, Quantity: 1},
+		"unknown side":      &PlaceOrder{ClientOrderID: "c", AccountID: 1, Symbol: "A-B", Side: "up", OrderType: "limit", TimeInForce: "gtc", Price: 1, Quantity: 1},
 		"negative transfer": &Deposit{ExternalRef: "r", AccountID: 1, Asset: "USD", Units: -1},
 	}
 	for name, payload := range bad {

@@ -48,6 +48,9 @@ type Engine struct {
 
 	events        []Event
 	eventSequence int64
+	lastSequence  int64
+	lastTradeID   domain.TradeID
+	current       Stamp
 }
 
 func New(config Config) (*Engine, error) {

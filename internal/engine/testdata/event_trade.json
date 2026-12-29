@@ -1,1 +1,1 @@
-{"version":1,"sequence":9,"type":"trade","trade":{"trade_id":1,"symbol":"BTC-USD","maker_order_id":2,"maker_account_id":3,"taker_order_id":4,"taker_account_id":5,"taker_side":"sell","price":100,"quantity":5,"taker_fee":2,"maker_fee":1}}
+{"version":1,"sequence":9,"command_sequence":4,"time":1798416000000000000,"type":"trade","trade":{"trade_id":1,"symbol":"BTC-USD","maker_order_id":2,"maker_account_id":3,"taker_order_id":4,"taker_account_id":5,"taker_side":"sell","price":100,"quantity":5,"taker_fee":2,"maker_fee":1}}

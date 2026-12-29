@@ -19,7 +19,7 @@ var update = flag.Bool("update", false, "rewrite the golden files")
 func goldenCommands() map[CommandType]Payload {
 	return map[CommandType]Payload{
 		CommandPlaceOrder: &PlaceOrder{
-			OrderID: math.MaxInt64, ClientOrderID: "c-1", AccountID: 2, Symbol: "BTC-USD",
+			ClientOrderID: "c-1", AccountID: 2, Symbol: "BTC-USD",
 			Side: "buy", OrderType: "limit", TimeInForce: "gtc", Price: 100, MaxPrice: 110, Quantity: 5,
 			PostOnly: true, TakerFeeBPS: 10, MakerFeeBPS: 5, ReferencePrice: 101,
 		},
@@ -118,7 +118,7 @@ func TestEventsMatchGoldenFiles(t *testing.T) {
 	for eventType, payload := range goldenEvents() {
 		t.Run(string(eventType), func(t *testing.T) {
 			assertEveryFieldSet(t, payload)
-			event := Event{Version: EventVersion, Sequence: 9}
+			event := Event{Version: EventVersion, Sequence: 9, CommandSequence: 4, Time: testTime.UnixNano()}
 			payload.attach(&event)
 			encoded, err := EncodeEvent(event)
 			if err != nil {

@@ -5,17 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-
-	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
+	"time"
 )
 
 var (
-	ErrInvalidLoop = errors.New("loop needs an engine, a stamp function and a positive queue capacity")
+	ErrInvalidLoop = errors.New("loop needs an engine, a clock and a positive queue capacity")
 	ErrLoopClosed  = errors.New("engine loop is closed")
 	ErrLoopHalted  = errors.New("engine loop halted after a panic")
 )
 
-type StampFunc func(lastTradeID domain.TradeID) Stamp
+type Clock func() time.Time
 
 type Result struct {
 	Sequence int64
@@ -35,7 +34,7 @@ type reply struct {
 
 type Loop struct {
 	engine *Engine
-	stamp  StampFunc
+	clock  Clock
 	queue  chan request
 	stop   chan struct{}
 	done   chan struct{}
@@ -45,17 +44,16 @@ type Loop struct {
 	submitters sync.WaitGroup
 	shutdown   sync.Once
 
-	lastTradeID domain.TradeID
-	halted      bool
+	halted bool
 }
 
-func NewLoop(engine *Engine, capacity int, stamp StampFunc) (*Loop, error) {
-	if engine == nil || stamp == nil || capacity <= 0 {
+func NewLoop(engine *Engine, capacity int, clock Clock) (*Loop, error) {
+	if engine == nil || clock == nil || capacity <= 0 {
 		return nil, ErrInvalidLoop
 	}
 	loop := &Loop{
 		engine: engine,
-		stamp:  stamp,
+		clock:  clock,
 		queue:  make(chan request, capacity),
 		stop:   make(chan struct{}),
 		done:   make(chan struct{}),
@@ -132,12 +130,7 @@ func (l *Loop) process(pending request) (result Result, err error) {
 		}
 	}()
 
-	stamp := l.stamp(l.lastTradeID)
+	stamp := l.engine.nextStamp(l.clock())
 	events, err := l.engine.Apply(pending.command, stamp)
-	for _, event := range events {
-		if event.Trade != nil {
-			l.lastTradeID = event.Trade.TradeID
-		}
-	}
 	return Result{Sequence: stamp.Sequence, Events: events}, err
 }

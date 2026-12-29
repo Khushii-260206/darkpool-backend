@@ -23,17 +23,17 @@ func emptyEngine(t *testing.T) *Engine {
 	return e
 }
 
-func counting() StampFunc {
-	var sequence int64
-	return func(lastTradeID domain.TradeID) Stamp {
-		sequence++
-		return Stamp{Sequence: sequence, At: testTime, FirstTradeID: lastTradeID + 1}
+func ticking() Clock {
+	now := testTime
+	return func() time.Time {
+		now = now.Add(time.Second)
+		return now
 	}
 }
 
-func startLoop(t *testing.T, capacity int, stamp StampFunc) *Loop {
+func startLoop(t *testing.T, capacity int, clock Clock) *Loop {
 	t.Helper()
-	loop, err := NewLoop(emptyEngine(t), capacity, stamp)
+	loop, err := NewLoop(emptyEngine(t), capacity, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,9 +58,9 @@ func addSymbol(base, quote string) *AddSymbol {
 	}
 }
 
-func limit(id domain.OrderID, account domain.AccountID, side string, price, units int64) *PlaceOrder {
+func limit(account domain.AccountID, side string, price, units int64) *PlaceOrder {
 	return &PlaceOrder{
-		OrderID: id, ClientOrderID: "c", AccountID: account, Symbol: "BTC-USD",
+		ClientOrderID: "c", AccountID: account, Symbol: "BTC-USD",
 		Side: side, OrderType: "limit", TimeInForce: "gtc", Price: price, Quantity: units,
 	}
 }
@@ -76,13 +76,13 @@ func setUp() []Payload {
 }
 
 func TestLoopRunsAMarketFromCommandsAlone(t *testing.T) {
-	loop := startLoop(t, 1, counting())
+	loop := startLoop(t, 1, ticking())
 	payloads := append(setUp(),
-		limit(1, 1, "sell", 100, 4),
-		limit(2, 2, "buy", 100, 1),
-		limit(3, 2, "buy", 100, 1),
-		&Amend{OrderID: 1, AccountID: 1, Price: 101, Quantity: 5},
-		&Cancel{OrderID: 1, AccountID: 1},
+		limit(1, "sell", 100, 4),
+		limit(2, "buy", 100, 1),
+		limit(2, "buy", 100, 1),
+		&Amend{OrderID: 6, AccountID: 1, Price: 101, Quantity: 5},
+		&Cancel{OrderID: 6, AccountID: 1},
 		&Withdraw{ExternalRef: "w1", AccountID: 2, Asset: "BTC", Units: 2},
 		&SetSymbolStatus{Symbol: "BTC-USD", Status: "halted"},
 		&SetAccount{AccountID: 1, Status: domain.AccountStatusSuspended},
@@ -114,7 +114,7 @@ func TestLoopRunsAMarketFromCommandsAlone(t *testing.T) {
 }
 
 func TestLoopReportsWhyACommandWasRejected(t *testing.T) {
-	loop := startLoop(t, 4, counting())
+	loop := startLoop(t, 4, ticking())
 	for _, payload := range append(setUp(), &SetAccount{AccountID: 3, Status: domain.AccountStatusClosed}) {
 		if _, err := loop.Submit(context.Background(), command(t, payload)); err != nil {
 			t.Fatal(err)
@@ -124,11 +124,11 @@ func TestLoopReportsWhyACommandWasRejected(t *testing.T) {
 	finerUSD.Quote.Precision = 2
 	badTick := addSymbol("ETH", "BTC")
 	badTick.MinQuantity, badTick.LotSize = 3, 2
-	unknownSymbol := limit(9, 1, "sell", 100, 1)
+	unknownSymbol := limit(1, "sell", 100, 1)
 	unknownSymbol.Symbol = "ETH-USD"
-	marketWithPrice := limit(9, 1, "sell", 100, 1)
+	marketWithPrice := limit(1, "sell", 100, 1)
 	marketWithPrice.OrderType, marketWithPrice.TimeInForce = "market", "ioc"
-	highFee := limit(9, 1, "sell", 100, 1)
+	highFee := limit(1, "sell", 100, 1)
 	highFee.TakerFeeBPS = maxFeeBPS + 1
 
 	tests := []struct {
@@ -163,7 +163,7 @@ func TestLoopReportsWhyACommandWasRejected(t *testing.T) {
 }
 
 func TestLoopSerializesConcurrentCommands(t *testing.T) {
-	loop := startLoop(t, 2, counting())
+	loop := startLoop(t, 2, ticking())
 	for _, payload := range setUp() {
 		if _, err := loop.Submit(context.Background(), command(t, payload)); err != nil {
 			t.Fatal(err)
@@ -178,13 +178,7 @@ func TestLoopSerializesConcurrentCommands(t *testing.T) {
 		if i%2 == 0 {
 			side, account = "sell", 1
 		}
-		placed := command(t, limit(domain.OrderID(i+1), account, side, 10, 1))
-		if account == 1 {
-			placed.PlaceOrder.Quantity = 1
-			if i >= 20 {
-				placed = command(t, &Cancel{OrderID: domain.OrderID(i + 1), AccountID: 1})
-			}
-		}
+		placed := command(t, limit(account, side, 10, 1))
 		group.Go(func() {
 			result, _ := loop.Submit(context.Background(), placed)
 			results <- result
@@ -199,16 +193,19 @@ func TestLoopSerializesConcurrentCommands(t *testing.T) {
 			t.Fatalf("sequence %d is out of range or repeated", result.Sequence)
 		}
 		seen[result.Sequence] = true
+		if accepted := result.Events[0].Accepted; accepted != nil && accepted.OrderID != domain.OrderID(result.Sequence) {
+			t.Fatalf("command %d created order %d", result.Sequence, accepted.OrderID)
+		}
 	}
 }
 
 func TestLoopQueueIsBounded(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
-	stamp := counting()
-	loop := startLoop(t, 1, func(last domain.TradeID) Stamp {
+	clock := ticking()
+	loop := startLoop(t, 1, func() time.Time {
 		entered <- struct{}{}
 		<-release
-		return stamp(last)
+		return clock()
 	})
 	add := command(t, addSymbol("BTC", "USD"))
 
@@ -247,10 +244,10 @@ func TestLoopQueueIsBounded(t *testing.T) {
 
 func TestLoopKeepsItsOwnCopyOfACommand(t *testing.T) {
 	release := make(chan struct{})
-	stamp := counting()
-	loop := startLoop(t, 1, func(last domain.TradeID) Stamp {
+	clock := ticking()
+	loop := startLoop(t, 1, func() time.Time {
 		<-release
-		return stamp(last)
+		return clock()
 	})
 	payload := addSymbol("BTC", "USD")
 	add := command(t, payload)
@@ -267,7 +264,7 @@ func TestLoopKeepsItsOwnCopyOfACommand(t *testing.T) {
 }
 
 func TestLoopClosesAndHalts(t *testing.T) {
-	loop := startLoop(t, 1, counting())
+	loop := startLoop(t, 1, ticking())
 	loop.Close()
 	loop.Close()
 	add := command(t, addSymbol("BTC", "USD"))
@@ -275,7 +272,7 @@ func TestLoopClosesAndHalts(t *testing.T) {
 		t.Errorf("closed error = %v", err)
 	}
 
-	broken := startLoop(t, 1, func(domain.TradeID) Stamp { panic("boom") })
+	broken := startLoop(t, 1, func() time.Time { panic("boom") })
 	for range 2 {
 		if _, err := broken.Submit(context.Background(), add); !errors.Is(err, ErrLoopHalted) {
 			t.Errorf("halted error = %v", err)
@@ -284,13 +281,13 @@ func TestLoopClosesAndHalts(t *testing.T) {
 }
 
 func TestLoopAndApplyRejectBadInput(t *testing.T) {
-	if _, err := NewLoop(nil, 1, counting()); !errors.Is(err, ErrInvalidLoop) {
+	if _, err := NewLoop(nil, 1, ticking()); !errors.Is(err, ErrInvalidLoop) {
 		t.Errorf("NewLoop() error = %v", err)
 	}
 	if _, err := emptyEngine(t).Apply(command(t, addSymbol("BTC", "USD")), Stamp{}); !errors.Is(err, ErrInvalidStamp) {
 		t.Errorf("Apply() error = %v", err)
 	}
-	loop := startLoop(t, 1, counting())
+	loop := startLoop(t, 1, ticking())
 	if _, err := loop.Submit(context.Background(), Command{}); !errors.Is(err, ErrUnsupportedCommandVersion) {
 		t.Errorf("Submit() error = %v", err)
 	}
