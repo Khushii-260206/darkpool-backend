@@ -29,6 +29,9 @@ const (
 	RejectDuplicateSymbol     = "DUPLICATE_SYMBOL"
 	RejectAccountSuspended    = "ACCOUNT_NOT_ACTIVE"
 	RejectFeeAboveReserve     = "FEE_ABOVE_RESERVE"
+	RejectUnknownAsset        = "UNKNOWN_ASSET"
+	RejectAssetConflict       = "ASSET_CONFLICT"
+	RejectAccountClosed       = "ACCOUNT_CLOSED"
 )
 
 type Event struct {
@@ -141,6 +144,14 @@ func rejectReason(err error) string {
 		return RejectExternalRefConflict
 	case errors.Is(err, account.ErrAccountSuspended):
 		return RejectAccountSuspended
+	case errors.Is(err, ErrUnknownAsset):
+		return RejectUnknownAsset
+	case errors.Is(err, ErrAssetConflict):
+		return RejectAssetConflict
+	case errors.Is(err, ErrInvalidSymbolDefinition):
+		return string(matching.RejectInvalidSymbol)
+	case errors.Is(err, domain.ErrAccountClosed):
+		return RejectAccountClosed
 	case errors.Is(err, ErrFeeAboveReserve):
 		return RejectFeeAboveReserve
 	case errors.Is(err, ErrDuplicateMarket):

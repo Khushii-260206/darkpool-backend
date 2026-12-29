@@ -43,6 +43,7 @@ type Engine struct {
 	accounts map[domain.AccountID]domain.Account
 	markets  map[string]market
 	fees     map[domain.Asset]int64
+	assets   map[string]domain.Asset
 	postings []ledger.Transaction
 
 	events        []Event
@@ -67,6 +68,7 @@ func New(config Config) (*Engine, error) {
 		accounts: make(map[domain.AccountID]domain.Account),
 		markets:  make(map[string]market),
 		fees:     make(map[domain.Asset]int64),
+		assets:   make(map[string]domain.Asset),
 	}, nil
 }
 
@@ -84,6 +86,11 @@ func (e *Engine) AddMarket(symbol domain.Symbol, options ...matching.EngineOptio
 	if _, exists := e.markets[symbol.Code()]; exists {
 		return ErrDuplicateMarket
 	}
+	for _, asset := range []domain.Asset{symbol.BaseAsset(), symbol.QuoteAsset()} {
+		if known, exists := e.assets[asset.Code()]; exists && known != asset {
+			return ErrAssetConflict
+		}
+	}
 	book, err := orderbook.NewOrderBook(symbol)
 	if err != nil {
 		return err
@@ -93,6 +100,8 @@ func (e *Engine) AddMarket(symbol domain.Symbol, options ...matching.EngineOptio
 		return err
 	}
 	e.markets[symbol.Code()] = market{book: book, matcher: matcher}
+	e.assets[symbol.BaseAsset().Code()] = symbol.BaseAsset()
+	e.assets[symbol.QuoteAsset().Code()] = symbol.QuoteAsset()
 	return nil
 }
 
