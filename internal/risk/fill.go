@@ -132,10 +132,10 @@ func (r *Reserver) planFill(
 
 func (r *Reserver) store(reservation Reservation) {
 	if reservation.Remaining == 0 {
-		delete(r.reservations, reservation.OrderID)
+		r.remove(reservation.OrderID)
 		return
 	}
-	r.reservations[reservation.OrderID] = reservation
+	r.put(reservation)
 }
 
 func (r *Reserver) Resize(owner domain.Account, order orderbook.OrderSnapshot) error {

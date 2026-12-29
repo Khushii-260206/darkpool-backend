@@ -46,6 +46,14 @@ type Engine struct {
 	status              domain.SymbolStatus
 }
 
+type Outcome struct {
+	Trades      []domain.Trade
+	Adjustments []Adjustment
+	Incoming    orderbook.OrderSnapshot
+}
+
+type Settle func(Outcome) error
+
 type matchingPlan struct {
 	Fills          []orderbook.Fill
 	Trades         []domain.Trade
@@ -83,6 +91,14 @@ func (e *Engine) Process(
 func (e *Engine) ProcessDetailed(
 	incoming *domain.Order,
 	execution ExecutionMetadata,
+) (ProcessResult, error) {
+	return e.ProcessSettled(incoming, execution, nil)
+}
+
+func (e *Engine) ProcessSettled(
+	incoming *domain.Order,
+	execution ExecutionMetadata,
+	settle Settle,
 ) (ProcessResult, error) {
 	if e == nil || e.book == nil {
 		return ProcessResult{}, ErrNilOrderBook
@@ -151,13 +167,14 @@ func (e *Engine) ProcessDetailed(
 	if err != nil {
 		return ProcessResult{}, err
 	}
-	return e.apply(incoming, plan, 0)
+	return e.apply(incoming, plan, 0, settle)
 }
 
 func (e *Engine) apply(
 	incoming *domain.Order,
 	plan matchingPlan,
 	replaces domain.OrderID,
+	settle Settle,
 ) (ProcessResult, error) {
 	result := plan.Incoming
 	var resting *domain.Order
@@ -180,6 +197,11 @@ func (e *Engine) apply(
 	adjustments, err := e.adjustments(plan)
 	if err != nil {
 		return ProcessResult{}, err
+	}
+	if settle != nil {
+		if err := settle(Outcome{Trades: plan.Trades, Adjustments: adjustments, Incoming: orderbook.SnapshotOf(result)}); err != nil {
+			return ProcessResult{}, fmt.Errorf("settle match: %w", err)
+		}
 	}
 	if err := e.book.ApplyChanges(orderbook.MatchChanges{
 		Fills:      plan.Fills,

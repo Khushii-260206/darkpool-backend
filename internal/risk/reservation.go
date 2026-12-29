@@ -42,6 +42,8 @@ type Reserver struct {
 	maxFeeBPS    uint32
 	reservations map[domain.OrderID]Reservation
 	lastTradeID  domain.TradeID
+	undo         map[domain.OrderID]*Reservation
+	undoTradeID  domain.TradeID
 }
 
 func NewReserver(balances *account.Balances, maxFeeBPS uint32) (*Reserver, error) {
@@ -139,7 +141,7 @@ func (r *Reserver) reserve(order *domain.Order, price domain.Price) (Reservation
 		Remaining: order.Quantity().Units(),
 		Amount:    amount,
 	}
-	r.reservations[order.ID()] = reservation
+	r.put(reservation)
 	return reservation, nil
 }
 

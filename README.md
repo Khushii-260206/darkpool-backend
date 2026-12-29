@@ -22,6 +22,7 @@ The project is under active development. Not every planned capability is impleme
 - Immutable double-entry ledger transactions that must balance to zero per asset.
 - Trade settlement postings with separate fee entries.
 - Deposit and withdrawal postings against the world account.
+- An engine that reserves, matches and settles each command as one unit across symbols.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
@@ -65,6 +66,7 @@ The project is under active development. Not every planned capability is impleme
 ├── internal/
 │   ├── account/        # Balances, deposits and withdrawals
 │   ├── domain/         # Core financial domain types
+│   ├── engine/         # Risk, matching and settlement as one step
 │   ├── ledger/         # Double-entry model
 │   ├── matching/       # Matching engine and worker
 │   ├── orderbook/      # Order book and price levels

@@ -24,6 +24,14 @@ type AmendResult struct {
 }
 
 func (e *Engine) Amend(amendment Amendment, execution ExecutionMetadata) (AmendResult, error) {
+	return e.AmendSettled(amendment, execution, nil)
+}
+
+func (e *Engine) AmendSettled(
+	amendment Amendment,
+	execution ExecutionMetadata,
+	settle Settle,
+) (AmendResult, error) {
 	if e == nil || e.book == nil {
 		return AmendResult{}, ErrNilOrderBook
 	}
@@ -58,7 +66,7 @@ func (e *Engine) Amend(amendment Amendment, execution ExecutionMetadata) (AmendR
 	if err != nil {
 		return AmendResult{}, err
 	}
-	applied, err := e.apply(&replacement, plan, current.ID())
+	applied, err := e.apply(&replacement, plan, current.ID(), settle)
 	if err != nil && !errors.Is(err, ErrSelfTrade) {
 		return AmendResult{}, err
 	}

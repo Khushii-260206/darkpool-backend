@@ -32,6 +32,6 @@ func (r *Reserver) Release(order orderbook.OrderSnapshot) (Reservation, error) {
 	if _, err := r.balances.Release(reservation.AccountID, reservation.Amount); err != nil {
 		return Reservation{}, fmt.Errorf("release funds: %w", err)
 	}
-	delete(r.reservations, order.ID)
+	r.remove(order.ID)
 	return reservation, nil
 }

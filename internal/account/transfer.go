@@ -50,6 +50,7 @@ type appliedTransfer struct {
 type Balances struct {
 	balances map[balanceKey]domain.Balance
 	applied  map[string]appliedTransfer
+	undo     map[balanceKey]*domain.Balance
 }
 
 func NewBalances() *Balances {
@@ -86,7 +87,7 @@ func (b *Balances) Hold(id domain.AccountID, amount domain.Amount) (domain.Balan
 	if err != nil {
 		return balance, err
 	}
-	b.balances[key] = next
+	b.put(key, next)
 	return next, nil
 }
 
@@ -106,7 +107,7 @@ func (b *Balances) Release(id domain.AccountID, amount domain.Amount) (domain.Ba
 	if err != nil {
 		return balance, err
 	}
-	b.balances[key] = next
+	b.put(key, next)
 	return next, nil
 }
 
@@ -161,7 +162,7 @@ func (b *Balances) apply(kind transferKind, transfer Transfer) (TransferResult, 
 		return TransferResult{}, err
 	}
 
-	b.balances[key] = balance
+	b.put(key, balance)
 	b.applied[ref] = request
 	return TransferResult{Balance: balance}, nil
 }
