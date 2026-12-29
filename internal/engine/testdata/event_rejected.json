@@ -1,0 +1,1 @@
+{"version":1,"sequence":9,"type":"rejected","rejected":{"command":"withdraw","order_id":1,"account_id":2,"symbol":"BTC-USD","external_ref":"wd-1","reason":"INSUFFICIENT_FUNDS"}}

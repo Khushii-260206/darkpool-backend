@@ -42,6 +42,7 @@ func newProjection(t *testing.T) *projection {
 func (p *projection) apply(events []Event) {
 	p.t.Helper()
 	for _, event := range events {
+		assertRoundTrip(p.t, event)
 		p.sequence++
 		if event.Sequence != p.sequence || event.Version != EventVersion {
 			p.t.Fatalf("event %d version %d, want sequence %d", event.Sequence, event.Version, p.sequence)
@@ -72,6 +73,18 @@ func (p *projection) apply(events []Event) {
 				p.t.Fatalf("event %d: rejection without a reason: %+v", event.Sequence, *event.Rejected)
 			}
 		}
+	}
+}
+
+func assertRoundTrip(t *testing.T, event Event) {
+	t.Helper()
+	encoded, err := EncodeEvent(event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeEvent(encoded)
+	if err != nil || !reflect.DeepEqual(decoded, event) {
+		t.Fatalf("round trip of %s = %+v, %v", encoded, decoded, err)
 	}
 }
 

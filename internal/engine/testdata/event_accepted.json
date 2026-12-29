@@ -1,0 +1,1 @@
+{"version":1,"sequence":9,"type":"accepted","accepted":{"command":"place_order","order_id":1,"client_order_id":"c-1","account_id":2,"symbol":"BTC-USD","side":"buy","order_type":"limit","time_in_force":"gtc","price":100,"max_price":110,"quantity":5,"post_only":true,"external_ref":"dep-1","asset":"USD","units":7,"status":"trading","duplicate":true}}

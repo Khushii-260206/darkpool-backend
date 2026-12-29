@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"gitlab.com/Khushii_260206/darkpool-backend/internal/domain"
 )
@@ -293,6 +294,7 @@ func checkTransfer(ref string, accountID domain.AccountID, asset string, units i
 	_, refErr := domain.NormalizeExternalRef(ref)
 	return errors.Join(
 		refErr,
+		required("external ref", ref),
 		positive("account ID", accountID),
 		required("asset", asset),
 		positive("units", units),
@@ -302,6 +304,9 @@ func checkTransfer(ref string, accountID domain.AccountID, asset string, units i
 func required(field, value string) error {
 	if value == "" {
 		return fmt.Errorf("%s is required", field)
+	}
+	if !utf8.ValidString(value) {
+		return fmt.Errorf("%s is not valid UTF-8", field)
 	}
 	return nil
 }

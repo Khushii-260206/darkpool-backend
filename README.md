@@ -23,7 +23,7 @@ The project is under active development. Not every planned capability is impleme
 - Trade settlement postings with separate fee entries.
 - Deposit and withdrawal postings against the world account.
 - An engine that reserves, matches and settles each command as one unit across symbols.
-- Versioned, serializable command types.
+- Versioned, serializable command types, with a strict codec for commands and events.
 - Numbered events for accepted and rejected commands, trades, cancellations and balance changes.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.

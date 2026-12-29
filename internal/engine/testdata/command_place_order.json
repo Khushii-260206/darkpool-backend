@@ -1,0 +1,1 @@
+{"version":1,"type":"place_order","place_order":{"order_id":9223372036854775807,"client_order_id":"c-1","account_id":2,"symbol":"BTC-USD","side":"buy","order_type":"limit","time_in_force":"gtc","price":100,"max_price":110,"quantity":5,"post_only":true,"taker_fee_bps":10,"maker_fee_bps":5,"reference_price":101}}

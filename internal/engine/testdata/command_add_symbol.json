@@ -1,0 +1,1 @@
+{"version":1,"type":"add_symbol","add_symbol":{"base":{"code":"BTC","name":"Bitcoin","precision":8},"quote":{"code":"USD","name":"US Dollar","precision":2},"tick_size":100,"lot_size":1000000,"min_quantity":1000000,"max_quantity":18446744073709551615,"price_band_bps":500,"status":"trading","self_trade_prevention":"decrement_both"}}
