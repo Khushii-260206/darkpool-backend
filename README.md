@@ -23,6 +23,7 @@ The project is under active development. Not every planned capability is impleme
 - Trade settlement postings with separate fee entries.
 - Deposit and withdrawal postings against the world account.
 - An engine that reserves, matches and settles each command as one unit across symbols.
+- Versioned, serializable command types.
 - Order book and price-level management.
 - Matching engine and worker with limit and market orders, GTC, IOC, FOK and post-only.
 - Self-trade prevention, order cancel and amend, symbol halt and price bands.
