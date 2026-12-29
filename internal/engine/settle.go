@@ -15,9 +15,10 @@ import (
 type pending struct {
 	postings []ledger.Transaction
 	fees     map[domain.Asset]int64
+	events   []EventPayload
 }
 
-func (e *Engine) atomically(run func(*pending) error) error {
+func (e *Engine) atomically(accepted Accepted, run func(*pending) error) error {
 	staged := &pending{fees: maps.Clone(e.fees)}
 	e.balances.Begin()
 	e.reserver.Begin()
@@ -33,6 +34,9 @@ func (e *Engine) atomically(run func(*pending) error) error {
 	if err != nil && !errors.Is(err, matching.ErrSelfTrade) {
 		return err
 	}
+	e.emit(&accepted)
+	e.emit(staged.events...)
+	e.emit(e.balanceEvents(staged.fees)...)
 	e.reserver.Commit()
 	e.balances.Commit()
 	e.fees = staged.fees
@@ -41,17 +45,31 @@ func (e *Engine) atomically(run func(*pending) error) error {
 	return err
 }
 
-func (e *Engine) settle(staged *pending) matching.Settle {
+func (e *Engine) settle(staged *pending, quantity int64) matching.Settle {
 	return func(outcome matching.Outcome) error {
 		for _, trade := range outcome.Trades {
 			if err := e.settleTrade(staged, trade); err != nil {
 				return fmt.Errorf("trade %d: %w", trade.ID(), err)
 			}
+			staged.events = append(staged.events, tradeEvent(trade))
 		}
 		for _, adjustment := range outcome.Adjustments {
+			remaining := adjustment.Order.RemainingQuantity
+			if adjustment.Order.Status == domain.OrderStatusCancelled {
+				remaining = 0
+			}
+			staged.events = append(staged.events, canceledEvent(adjustment.Order, adjustment.ReleasedUnits, remaining))
 			if err := e.follow(adjustment.Order); err != nil {
 				return fmt.Errorf("order %d: %w", adjustment.Order.ID, err)
 			}
+		}
+		incoming := outcome.Incoming
+		open := incoming.RemainingQuantity
+		if incoming.Status.IsTerminal() {
+			open = 0
+		}
+		if canceled := quantity - incoming.FilledUnits - open; canceled > 0 {
+			staged.events = append(staged.events, canceledEvent(incoming, canceled, open))
 		}
 		if err := e.follow(outcome.Incoming); err != nil {
 			return fmt.Errorf("order %d: %w", outcome.Incoming.ID, err)

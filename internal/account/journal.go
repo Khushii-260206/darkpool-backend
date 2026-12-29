@@ -6,6 +6,22 @@ func (b *Balances) Begin() {
 	b.undo = make(map[balanceKey]*domain.Balance)
 }
 
+type Change struct {
+	AccountID domain.AccountID
+	Balance   domain.Balance
+}
+
+func (b *Balances) Changed() []Change {
+	var changes []Change
+	for key, previous := range b.undo {
+		current := b.balances[key]
+		if previous == nil || *previous != current {
+			changes = append(changes, Change{AccountID: key.accountID, Balance: current})
+		}
+	}
+	return changes
+}
+
 func (b *Balances) Commit() {
 	b.undo = nil
 }
